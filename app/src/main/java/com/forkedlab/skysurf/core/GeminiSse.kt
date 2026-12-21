@@ -36,7 +36,8 @@ object GeminiSse {
             }
             val u = d.optJSONObject("usageMetadata")
             val cached = u?.optLong("cachedContentTokenCount")
-            val input = u?.let { it.optLong("promptTokenCount") + (cached ?: 0) }
+            // promptTokenCount already includes cached tokens; adding them would double-count.
+            val input = u?.optLong("promptTokenCount")
             val output = u?.optLong("candidatesTokenCount")
             val text = StringBuilder()
             var finish = ""
@@ -45,7 +46,10 @@ object GeminiSse {
                 val candidate = candidates.getJSONObject(j)
                 val parts = candidate.optJSONObject("content")?.optJSONArray("parts")
                 if (parts != null) for (k in 0 until parts.length()) {
-                    parts.optJSONObject(k)?.optString("text")?.takeIf { it.isNotEmpty() }?.let { text.append(it) }
+                    val part = parts.optJSONObject(k) ?: continue
+                    // Gemini returns reasoning in parts marked thought; that text must never become an action.
+                    if (part.optBoolean("thought")) continue
+                    part.optString("text").takeIf { it.isNotEmpty() }?.let { text.append(it) }
                 }
                 candidate.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }
             }

@@ -60,7 +60,7 @@ Passwortfelder werden aus der Liste ausgelassen. Ein Screenshot zeigt natürlich
 - Nur `http`- und `https`-Adressen werden geöffnet.
 - „stop“ oder eine Berührung bricht sofort ab.
 - Auf gesperrtem Gerät sind nur harmlose Aktionen erlaubt.
-- Ein Task endet nach 30 Schritten.
+- Ein Task endet nach 12 Schritten im Free-Tier-Modus, sonst nach 30.
 
 Die Prüfung riskanter Buttons läuft über englische Labels. Ein Icon-Button oder eine andere Sprache wird nicht erkannt. Webseiten und Nachrichten können Text enthalten, der eine KI in die Irre führen soll; die Prompt-Regeln sind keine Garantie. Die App reagiert auf jede Stimme, die das Mikrofon aufnimmt.
 

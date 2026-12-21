@@ -19,7 +19,7 @@ object Risk {
         Kind.SEND to "send|send message|reply|post|publish|tweet|submit",
     ).map { (k, w) -> k to Regex("^(?:$w)(?: .*)?$") }
 
-    private val financeApps = Regex("bank|paypal|revolut|n26|wise|klarna|sparkasse|commerzbank|deutsche|barclays|chase|citi|americanexpress|payment|wallet|finance", RegexOption.IGNORE_CASE)
+    private val financeApps = Regex("(^|\\.)(bank(ing)?|paypal|revolut|n26|wise|klarna|sparkasse|commerzbank|deutschebank|db\\.pbc|barclays|chase|citi|americanexpress|payment|wallet|finance)(\\.|$)", RegexOption.IGNORE_CASE)
     private val messengerApps = Regex("whatsapp|telegram|signal|messenger|sms|mms|messages|slack|discord", RegexOption.IGNORE_CASE)
     private val financeActions = Regex("^(?:continue|confirm|next|transfer|withdraw|deposit|approve|authorize|log in|login|sign in|open account|add money|send money|pay|buy)(?: .*)?$")
     private val sensitiveWords = Regex("password|passcode|passwort|\\bpin\\b|otp|one[- ]time|verification code|2fa|two[- ]factor|token|secret|cvv|cvc|card number|iban|account number", RegexOption.IGNORE_CASE)

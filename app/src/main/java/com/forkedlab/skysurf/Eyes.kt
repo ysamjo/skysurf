@@ -75,7 +75,7 @@ class Eyes(private val s: AccessibilityService) {
                 text = parts.distinct().joinToString(" · ")
             }
             if (press) known = text
-            val role = when { n.isEditable -> "field"; n.isCheckable -> "switch"; press -> "button"; n.isScrollable -> "list"; else -> "text" }
+            val role = roleOf(n, press)
             val clean = text.replace(Regex("\\s+"), " ").trim().take(120)
             val viewId = n.viewIdResourceName?.substringAfter('/').orEmpty()
             val hintText = hint.take(60)
@@ -96,6 +96,10 @@ class Eyes(private val s: AccessibilityService) {
             val c = n.getChild(i) ?: continue
             walk(c, out, map, full, depth + 1, known, ord, "$path/$i")
         }
+    }
+
+    private fun roleOf(n: AccessibilityNodeInfo, press: Boolean) = when {
+        n.isEditable -> "field"; n.isCheckable -> "switch"; press -> "button"; n.isScrollable -> "list"; else -> "text"
     }
 
     private fun holdsButtons(n: AccessibilityNodeInfo, depth: Int): Boolean = depth < 8 && (0 until n.childCount).any { i ->
@@ -156,6 +160,15 @@ class Eyes(private val s: AccessibilityService) {
         val n = nodes[e.id] ?: return null
         if (!n.refresh() || !n.isVisibleToUser || n.isPassword) return null
         if (requireClickable && !n.isClickable && !n.isEditable) return null
+        // The path can be reused by a recycled list row: make sure it is still the same kind of thing.
+        if (roleOf(n, n.isClickable || n.isLongClickable || n.isCheckable) != e.role) return null
+        val viewId = n.viewIdResourceName?.substringAfter('/').orEmpty()
+        if (e.viewId.isNotEmpty() && viewId != e.viewId) return null
+        val own = (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString()).orEmpty()
+        if (!e.editable && e.text.isNotBlank() && own.isNotBlank()) {
+            val a = Screen.norm(own); val b = Screen.norm(e.text)
+            if (a != b && !b.contains(a)) return null
+        }
         val r = Rect().also(n::getBoundsInScreen)
         if (r.width() <= 4 || r.height() <= 4) return null
         if (abs(r.left - e.l) > 16 || abs(r.top - e.t) > 16 || abs(r.right - e.r) > 16 || abs(r.bottom - e.b) > 16) return null

@@ -53,7 +53,7 @@ class Config(ctx: Context) {
         get() = p.getBoolean("always", false)
         set(v) = p.edit().putBoolean("always", v).apply()
 
-    val hasKey get() = p.contains("key")
+    val hasKey get() = apiKey.isNotBlank()
     var apiKey: String
         get() = runCatching {
             val raw = Base64.decode(p.getString("key", "")!!, Base64.NO_WRAP)

@@ -408,7 +408,7 @@ class Agent(
         private fun focused() = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
 
         private fun carryOut(act: Act) {
-            if (config.readOnly && (act is Act.Type || act is Act.Enter || act is Act.Phone && act.what == "MAIL"))
+            if (config.readOnly && (act is Act.Type || act is Act.Enter || act is Act.Draw || act is Act.Swipe || act is Act.Phone && act.what == "MAIL"))
                 throw Failed("read-only mode is on")
             when (act) {
                 is Act.Tap -> {
@@ -437,15 +437,24 @@ class Agent(
                     node ?: throw Failed("no text field is open")
                     need(node.refresh() && node.isEditable, "the field is no longer editable")
                     need(!node.isPassword, "password fields are for the person only")
-                    if (Risk.sensitive(node.viewIdResourceName, node.hintText?.toString(), node.text?.toString(), node.isPassword))
-                        need(confirm(Risk.Kind.SENSITIVE.question, check), "the person said no, leave it and finish")
+                    var sensitiveOk = false
+                    fun checkSensitive(n: AccessibilityNodeInfo) {
+                        if (sensitiveOk) return
+                        if (Risk.sensitive(n.viewIdResourceName, n.hintText?.toString(), n.text?.toString(), n.isPassword)) {
+                            need(confirm(Risk.Kind.SENSITIVE.question, check), "the person said no, leave it and finish")
+                            sensitiveOk = true
+                        }
+                    }
+                    checkSensitive(node)
                     check(); touched()
                     var at: AccessibilityNodeInfo = node
                     if (!hands.type(at, act.text)) {
                         // The keyboard sliding in can replace the field under our hands. Take it again and retry once.
                         Thread.sleep(250); check()
                         at = focused() ?: node
-                        need(at.let { it.refresh(); !it.isPassword && hands.type(it, act.text) }, "the field did not take the text")
+                        need(at.refresh() && !at.isPassword, "the field is no longer editable")
+                        checkSensitive(at)
+                        need(hands.type(at, act.text), "the field did not take the text")
                     }
                     // Some fields say yes and then throw the text away, a calculator for example.
                     val want = Screen.norm(act.text).take(24)
@@ -455,7 +464,7 @@ class Agent(
                         val alive = at.refresh(); val waited = SystemClock.uptimeMillis() - from
                         if (alive && Screen.norm(at.text?.toString().orEmpty()).startsWith(want)) break
                         // The page can also swap the field for a new one while it opens up. Type into the new one.
-                        if (tries < 3 && waited > 150 + 250 * tries) focused()?.takeIf { it.isEditable && !it.isPassword }?.let { tries++; at = it; touched(); if (!Screen.norm(it.text?.toString().orEmpty()).startsWith(want)) hands.type(it, act.text) }
+                        if (tries < 3 && waited > 150 + 250 * tries) focused()?.takeIf { it.isEditable && !it.isPassword }?.let { tries++; at = it; touched(); checkSensitive(it); if (!Screen.norm(it.text?.toString().orEmpty()).startsWith(want)) hands.type(it, act.text) }
                         if (waited > 1100) throw Failed("the text did not stay in the field, press the buttons instead")
                         Thread.sleep(25)
                     }
