@@ -36,6 +36,8 @@ Der Standard ist absichtlich Flash-Lite: Im Free Tier sind dort meist 500 Reques
 
 **Free-tier mode** ist standardmäßig an: Er schaltet die spekulative Anfrage beim Sprechen ab, begrenzt einen Task auf 12 statt 30 Schritte, kürzt den Verlauf nach 16 Nachrichten/90 Sekunden und greift seltener zum Screenshot. Das senkt den Verbrauch deutlich, macht aber manche mehrstufige Aufgaben unvollständig. Mit Pay-As-You-Go in AI Studio kannst du den Schalter ausmachen.
 
+**Delta-Tree und ID-Revalidierung:** Der erste Screen enthält die vollständige Accessibility-Liste; weitere Schritte senden nur neue oder geänderte Elemente (`CHANGED`). Element-IDs bleiben über Reads stabil, entfernte Elemente werden als `gone` gemeldet. Vor jedem Tap, Feld-Tap und Enter wird die ID gegen den Live-Node geprüft (Sichtbarkeit, Klickbarkeit, Passwortschutz, Bounds). Hat sich das Element zu stark bewegt oder ist es verschwunden, wird die Aktion abgelehnt und der Screen neu gelesen.
+
 ## Was während eines Befehls zu Google geht
 
 - deine gesprochenen Wörter,

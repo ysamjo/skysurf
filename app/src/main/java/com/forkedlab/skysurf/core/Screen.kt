@@ -27,20 +27,46 @@ class Screen(val app: String, val w: Int, val h: Int, val els: List<El>) {
     private fun ix(x: Int) = (x.toLong() * img.first / w).toInt()
     private fun iy(y: Int) = (y.toLong() * img.second / h).toInt()
 
+    private fun line(e: El): String = buildString {
+        append(e.id).append(' ').append(e.role)
+        val t = if (e.password) "(hidden)" else e.text
+        if (t.isNotEmpty()) append(" \"").append(t).append('"')
+        if (e.hint.isNotEmpty() && e.hint != t) append(" for \"").append(e.hint).append('"')
+        else if (t.isEmpty() && e.viewId.isNotEmpty()) append(" #").append(e.viewId)
+        append(" @").append(ix(e.cx)).append(',').append(iy(e.cy))
+        if (e.checked == true) append(" on") else if (e.checked == false) append(" off")
+        if (e.scrollable) append(" scrolls")
+    }
+
     fun describe(): String = buildString {
         append("app ").append(app).append(", ").append(img.first).append('x').append(img.second).append('\n')
-        for (e in els) {
-            append(e.id).append(' ').append(e.role)
-            val t = if (e.password) "(hidden)" else e.text
-            if (t.isNotEmpty()) append(" \"").append(t).append('"')
-            if (e.hint.isNotEmpty() && e.hint != t) append(" for \"").append(e.hint).append('"')
-            else if (t.isEmpty() && e.viewId.isNotEmpty()) append(" #").append(e.viewId)
-            append(" @").append(ix(e.cx)).append(',').append(iy(e.cy))
-            if (e.checked == true) append(" on") else if (e.checked == false) append(" off")
-            if (e.scrollable) append(" scrolls")
-            append('\n')
+        for (e in els) append(line(e)).append('\n')
+    }
+
+    /**
+     * Only what changed since the last screen. Elements keep their numbers across reads, so unchanged
+     * numbers stay valid; positions are refreshed on the node itself right before an action.
+     */
+    fun delta(prev: Screen?): String {
+        if (prev == null || prev.app != app || prev.w != w || prev.h != h) return describe()
+        val before = prev.els.associateBy { it.id }
+        val now = els.associateBy { it.id }
+        val removed = prev.els.filter { it.id !in now }
+        val added = els.filter { it.id !in before }
+        val changed = els.filter { e -> before[e.id]?.let { !sameContent(it, e) } == true }
+        if (removed.isEmpty() && added.isEmpty() && changed.isEmpty())
+            return "app $app, ${img.first}x${img.second} unchanged (numbers stay valid)\n"
+        return buildString {
+            append("app ").append(app).append(", ").append(img.first).append('x').append(img.second)
+                .append(" CHANGED (only changes; unchanged numbers stay valid)\n")
+            for (e in removed) append("gone ").append(e.id).append(' ').append(e.role).append('\n')
+            for (e in added + changed) append(line(e)).append('\n')
         }
     }
+
+    private fun sameContent(a: El, b: El) = a.role == b.role && a.text == b.text && a.viewId == b.viewId &&
+        a.clickable == b.clickable && a.editable == b.editable && a.scrollable == b.scrollable &&
+        a.checked == b.checked && a.password == b.password && a.hint == b.hint
 
     /** Find the same thing again after the screen moved. Numbers are never trusted across two readings. */
     fun resolve(old: El): El? {

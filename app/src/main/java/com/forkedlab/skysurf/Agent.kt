@@ -44,6 +44,7 @@ class Agent(
     private var talkAt = 0L
     private var talkOldWay = false
     private var marked: JSONObject? = null
+    private var lastShown: Screen? = null
 
     fun dropNotes(start: String) = memory.all.filter { !it.taught && it.words.startsWith(start) }.forEach(memory::drop)
     fun forget() { talkAt = -1_000_000 }
@@ -128,7 +129,7 @@ class Agent(
     private fun openTalk(old: Boolean) {
         val long = if (config.frugal) 16 else 40
         val age = if (config.frugal) 90_000L else 180_000L
-        if (talk.length() > long || SystemClock.uptimeMillis() - talkAt > age || talkOldWay != old) { talk = JSONArray(); marked = null; talkOldWay = old; return }
+        if (talk.length() > long || SystemClock.uptimeMillis() - talkAt > age || talkOldWay != old) { talk = JSONArray(); marked = null; talkOldWay = old; lastShown = null; return }
         for (i in 0 until talk.length()) {
             val m = talk.getJSONObject(i); if (m.getString("role") != "user") continue
             val c = m.getJSONArray("content"); val b = c.getJSONObject(c.length() - 1)
@@ -299,8 +300,9 @@ class Agent(
                     first != null -> first.text
                     old -> "$note\nThe screenshot is ${shown.img.first}x${shown.img.second}."
                     step == 1 -> opening(words, changed, used, shown)
-                    else -> "$note\nSCREEN ${shown.describe()}\n$REMIND"
+                    else -> "$note\nSCREEN ${shown.delta(lastShown)}\n$REMIND"
                 })
+                lastShown = shown
                 check()
                 watch.once("asked"); watch.count("steps"); if (first != null) watch.count("ahead", SystemClock.uptimeMillis() - first.at)
 
@@ -408,7 +410,10 @@ class Agent(
         private fun carryOut(act: Act) {
             when (act) {
                 is Act.Tap -> {
-                    val f = find(act.on)
+                    var f = find(act.on)
+                    val live = f.el?.let { eyes.verify(it, requireClickable = true) }
+                    if (f.el != null && live == null) throw Failed("the button changed before it was pressed")
+                    if (live != null) f = Found(live.cx, live.cy, live)
                     gate(f.el); touched()
                     searched = false
                     need(hands.press(f.x, f.y, f.el?.takeIf { it.clickable && !it.editable && !act.long }?.let(eyes::node)) || hands.tap(f.x, f.y, act.long), "the tap was interrupted")
@@ -419,12 +424,16 @@ class Agent(
                     if (act.on == null && typed.isNotEmpty() && tappedSince) { val from = SystemClock.uptimeMillis()
                         while (SystemClock.uptimeMillis() - from < 1200 && focused().let { it == null || Screen.norm(it.text?.toString().orEmpty()).startsWith(typed) }) { Thread.sleep(25); check() } }
                     val node = if (act.on == null) focused() else {
-                        val f = find(act.on)
+                        var f = find(act.on)
+                        val live = f.el?.let { eyes.verify(it, requireClickable = true) }
+                        if (f.el != null && live == null) throw Failed("the field changed before it could be opened")
+                        if (live != null) f = Found(live.cx, live.cy, live)
                         val n = f.el?.let(eyes::node)
                         touched(); hands.tap(f.x, f.y); eyes.settle(last, atMost = 700)
                         focused() ?: n
                     }
                     node ?: throw Failed("no text field is open")
+                    need(node.refresh() && node.isEditable, "the field is no longer editable")
                     need(!node.isPassword, "password fields are for the person only")
                     check(); touched()
                     var at: AccessibilityNodeInfo = node
@@ -450,8 +459,10 @@ class Agent(
                 Act.Enter -> {
                     // Enter can send a message. If there is a send button on screen, it counts as pressing it.
                     gate(eyes.read().els.firstOrNull { it.clickable && Risk.of(it) == Risk.Kind.SEND })
+                    val field = focused() ?: throw Failed("no text field is open")
+                    need(field.refresh() && field.isEditable && !field.isPassword, "the field changed before Enter")
                     touched()
-                    need(hands.enter(focused() ?: throw Failed("no text field is open")), "Enter did nothing")
+                    need(hands.enter(field), "Enter did nothing")
                 }
                 is Act.Scroll -> repeat(act.times) { i ->
                     if (i > 0) { eyes.settle(last, atMost = 600); check() }
@@ -508,7 +519,16 @@ class Agent(
             is On.Point -> { val (x, y) = shown.toReal(on.x, on.y); Found(x, y, eyes.read().at(x, y)) }
             is On.Id -> {
                 val was = shown.els.firstOrNull { it.id == on.id } ?: throw Failed("there is no number ${on.id}")
-                val e = eyes.read().resolve(was) ?: throw Failed("it is no longer on the screen")
+                var live: El? = null
+                for (tryNo in 1..3) {
+                    check()
+                    val fresh = eyes.read()
+                    val found = fresh.els.firstOrNull { it.id == was.id } ?: fresh.resolve(was)
+                    live = found?.let { eyes.verify(it, requireClickable = true) }
+                    if (live != null) break
+                    Thread.sleep(30)
+                }
+                val e = live ?: throw Failed("it changed before it could be pressed")
                 Found(e.cx, e.cy, e)
             }
             is On.Label, is On.Field, is On.Under -> {

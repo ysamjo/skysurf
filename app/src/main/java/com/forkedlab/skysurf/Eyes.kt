@@ -14,12 +14,15 @@ import com.forkedlab.skysurf.core.Screen
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /** Reads the screen as a list of things with names and places, the same way a screen reader for blind users does. */
 class Eyes(private val s: AccessibilityService) {
     @Volatile var lastChange = 0L
     @Volatile var halted: () -> Boolean = { false }
     private var nodes = emptyMap<Int, AccessibilityNodeInfo>()
+    private val stableIds = HashMap<String, Int>()
+    private var nextId = 1
     private var lastShot = 0L
 
     fun node(e: El) = nodes[e.id]
@@ -34,6 +37,7 @@ class Eyes(private val s: AccessibilityService) {
     private fun once(): Screen {
         val m = s.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
         val els = ArrayList<El>(); val map = HashMap<Int, AccessibilityNodeInfo>()
+        val ord = HashMap<String, Int>()
         var app = "unknown"
         val wins = runCatching { s.windows }.getOrDefault(emptyList())
             .filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
@@ -44,14 +48,14 @@ class Eyes(private val s: AccessibilityService) {
             // The navigation bar and the edge handle are always there and only cost reading time.
             if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM && Rect().also(w::getBoundsInScreen).let { it.height() < m.height() / 8 || it.width() < m.width() / 8 }) continue
             if (w.isActive && w.type == AccessibilityWindowInfo.TYPE_APPLICATION) app = root.packageName?.toString() ?: app
-            walk(root, els, map, m, 0)
+            walk(root, els, map, m, 0, "", ord)
             if (els.size >= MAX) break
         }
         nodes = map
         return Screen(app, m.width(), m.height(), els)
     }
 
-    private fun walk(n: AccessibilityNodeInfo, out: MutableList<El>, map: MutableMap<Int, AccessibilityNodeInfo>, full: Rect, depth: Int, said: String = "") {
+    private fun walk(n: AccessibilityNodeInfo, out: MutableList<El>, map: MutableMap<Int, AccessibilityNodeInfo>, full: Rect, depth: Int, said: String, ord: MutableMap<String, Int>) {
         if (out.size >= MAX || depth > 60 || !n.isVisibleToUser) return
         val r = Rect().also(n::getBoundsInScreen)
         val inside = r.intersect(full) && r.width() > 4 && r.height() > 4
@@ -71,21 +75,25 @@ class Eyes(private val s: AccessibilityService) {
                 text = parts.distinct().joinToString(" · ")
             }
             if (press) known = text
-            val id = out.size + 1
+            val role = when { n.isEditable -> "field"; n.isCheckable -> "switch"; press -> "button"; n.isScrollable -> "list"; else -> "text" }
+            val clean = text.replace(Regex("\\s+"), " ").trim().take(120)
+            val viewId = n.viewIdResourceName?.substringAfter('/').orEmpty()
+            val hintText = hint.take(60)
+            val password = n.isPassword
+            val base = "$role|$viewId|$clean|$hintText|${if (password) 1 else 0}"
+            val occurrence = ord.merge(base, 1, Int::plus) ?: 1
+            val id = stableIds.getOrPut("$base#$occurrence") { nextId++ }
             out += El(
-                id = id,
-                role = when { n.isEditable -> "field"; n.isCheckable -> "switch"; press -> "button"; n.isScrollable -> "list"; else -> "text" },
-                text = text.replace(Regex("\\s+"), " ").trim().take(120),
-                viewId = n.viewIdResourceName?.substringAfter('/').orEmpty(),
+                id = id, role = role, text = clean, viewId = viewId,
                 l = r.left, t = r.top, r = r.right, b = r.bottom,
-                hint = hint.take(60), clickable = press, editable = n.isEditable, scrollable = n.isScrollable,
-                checked = if (n.isCheckable) n.isChecked else null, password = n.isPassword,
+                hint = hintText, clickable = press, editable = n.isEditable, scrollable = n.isScrollable,
+                checked = if (n.isCheckable) n.isChecked else null, password = password
             )
             map[id] = n
         }
         for (i in 0 until n.childCount) {
             val c = n.getChild(i) ?: continue
-            walk(c, out, map, full, depth + 1, known)
+            walk(c, out, map, full, depth + 1, known, ord)
         }
     }
 
@@ -140,6 +148,17 @@ class Eyes(private val s: AccessibilityService) {
         }
         almostNode?.let { nodes = nodes + (SPOT to it) }
         return Spot(almost, below)
+    }
+
+    /** Checks a number from the last screen against the live node right before acting on it. */
+    fun verify(e: El, requireClickable: Boolean = false): El? {
+        val n = nodes[e.id] ?: return null
+        if (!n.refresh() || !n.isVisibleToUser || n.isPassword) return null
+        if (requireClickable && !n.isClickable && !n.isEditable) return null
+        val r = Rect().also(n::getBoundsInScreen)
+        if (r.width() <= 4 || r.height() <= 4) return null
+        if (abs(r.left - e.l) > 16 || abs(r.top - e.t) > 16 || abs(r.right - e.r) > 16 || abs(r.bottom - e.b) > 16) return null
+        return e.copy(l = r.left, t = r.top, r = r.right, b = r.bottom)
     }
 
     /** Where it is right now, without reading anything else. Null when it is gone. */

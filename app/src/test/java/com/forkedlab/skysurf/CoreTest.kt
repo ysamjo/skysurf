@@ -396,4 +396,26 @@ class CoreTest {
         val sc = Screen("x", 100, 1000, listOf(el(1, "", 10, true), el(2, "Stops", 50, false), el(3, "", 100, true), el(4, "", 150, true)))
         assertEquals(4, sc.by(On.Under(2, "Stops"))?.id)
     }
+
+    @Test fun screenDeltaKeepsNumbersAndIgnoresMoves() {
+        val open = El(1, "button", "Open", "", 0, 0, 100, 40, clickable = true)
+        val hello = El(2, "text", "Hello", "", 0, 50, 100, 70)
+        val sc1 = Screen("app", 100, 100, listOf(open, hello))
+        // Same elements at new positions: no token spend, numbers stay valid.
+        val sc2 = Screen("app", 100, 100, listOf(open.copy(l = 4, r = 104), hello.copy(t = 60, b = 80)))
+        assertTrue(sc2.delta(sc1).contains("unchanged"))
+        // One new button is listed alone; old numbers 1 and 2 are not repeated.
+        val save = El(3, "button", "Save", "", 0, 100, 100, 140, clickable = true)
+        val sc3 = Screen("app", 100, 100, listOf(open, hello, save))
+        val added = sc3.delta(sc2)
+        assertTrue(added.contains("CHANGED"))
+        assertTrue(added.contains("3 button \"Save\""))
+        assertFalse(added.contains("1 button"))
+        assertFalse(added.contains("2 text"))
+        // Removed elements are named so their numbers are not reused.
+        val removed = Screen("app", 100, 100, listOf(open, hello)).delta(sc3)
+        assertTrue(removed.contains("gone 3"))
+        // Switching apps always sends the full screen.
+        assertTrue(Screen("other", 100, 100, listOf(open)).delta(sc1).contains("app other"))
+    }
 }
