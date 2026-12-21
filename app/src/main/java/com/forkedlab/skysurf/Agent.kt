@@ -99,7 +99,8 @@ class Agent(
 
     /** They may have finished. Asking now saves the wait for the end of the pause; if they go on talking, the answer is thrown away. */
     fun prepare(words: String) {
-        if (running || config.oldWay || !config.hasKey) return
+        // In frugal mode the speculative answer would double the bill without being used most of the time.
+        if (running || config.oldWay || !config.hasKey || config.frugal) return
         work.execute {
             if (running) return@execute
             runCatching {
@@ -115,7 +116,7 @@ class Agent(
         }
     }
 
-    private fun bare(sc: Screen) = sc.els.count { (it.clickable || it.editable) && it.text.isNotEmpty() } < 3
+    private fun bare(sc: Screen) = sc.els.count { (it.clickable || it.editable) && it.text.isNotEmpty() } < if (config.frugal) 5 else 3
     private fun opening(words: String, changed: Boolean, used: List<Note>, shown: Screen) =
         "TODAY ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.US).format(Date())}\n" +
         (if (changed) "CHANGE OF MIND, the person now says: $words" else "SAID: $words") +
@@ -125,7 +126,9 @@ class Agent(
 
     /** Old screens are long and nobody needs them any more. What was said and done stays. */
     private fun openTalk(old: Boolean) {
-        if (talk.length() > 40 || SystemClock.uptimeMillis() - talkAt > 180_000 || talkOldWay != old) { talk = JSONArray(); marked = null; talkOldWay = old; return }
+        val long = if (config.frugal) 16 else 40
+        val age = if (config.frugal) 90_000L else 180_000L
+        if (talk.length() > long || SystemClock.uptimeMillis() - talkAt > age || talkOldWay != old) { talk = JSONArray(); marked = null; talkOldWay = old; return }
         for (i in 0 until talk.length()) {
             val m = talk.getJSONObject(i); if (m.getString("role") != "user") continue
             val c = m.getJSONArray("content"); val b = c.getJSONObject(c.length() - 1)
@@ -284,7 +287,8 @@ class Agent(
             if (head.isNotEmpty()) clock()
             if (!changed) openedNow()?.let { did += line(it) }
             val again = head.mapTo(ArrayList()) { it.what }
-            for (step in 1..MAX_STEPS) {
+            val limit = if (config.frugal) 12 else MAX_STEPS
+            for (step in 1..limit) {
                 check()
                 val first = early; early = null; steps = step
                 if (BuildConfig.TESTS && step == 1 && used.isNotEmpty()) Log.i("Skysurf", "using ${used.size} notes")

@@ -28,6 +28,11 @@ class Config(ctx: Context) {
         get() = p.getBoolean("speak", true)
         set(v) = p.edit().putBoolean("speak", v).apply()
 
+    /** Free tier: no speculative request, fewer steps, shorter history. */
+    var frugal: Boolean
+        get() = p.getBoolean("frugal", true)
+        set(v) = p.edit().putBoolean("frugal", v).apply()
+
     /** Keep listening with the screen off, so "unlock the phone" works. */
     var always: Boolean
         get() = p.getBoolean("always", false)

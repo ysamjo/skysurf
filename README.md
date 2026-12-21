@@ -34,6 +34,8 @@ Neue Keys sind seit Mai 2026 Auth-Keys und können bis zu einer Minute brauchen,
 
 Der Standard ist absichtlich Flash-Lite: Im Free Tier sind dort meist 500 Requests/Tag drin, bei `gemini-3.8-flash` oft nur 20. Deine tatsächlichen Werte stehen in AI Studio.
 
+**Free-tier mode** ist standardmäßig an: Er schaltet die spekulative Anfrage beim Sprechen ab, begrenzt einen Task auf 12 statt 30 Schritte, kürzt den Verlauf nach 16 Nachrichten/90 Sekunden und greift seltener zum Screenshot. Das senkt den Verbrauch deutlich, macht aber manche mehrstufige Aufgaben unvollständig. Mit Pay-As-You-Go in AI Studio kannst du den Schalter ausmachen.
+
 ## Was während eines Befehls zu Google geht
 
 - deine gesprochenen Wörter,

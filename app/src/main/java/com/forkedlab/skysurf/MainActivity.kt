@@ -86,6 +86,7 @@ class MainActivity : Activity() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
         })
+        toggle("Free-tier mode: fewer requests, shorter tasks", config.frugal) { config.frugal = it }
         toggle("Talk back", config.speak) { config.speak = it }
         toggle("Show the stopwatch", config.showClock) { config.showClock = it }
         toggle("Old way: one screenshot, one action", config.oldWay) { config.oldWay = it }
