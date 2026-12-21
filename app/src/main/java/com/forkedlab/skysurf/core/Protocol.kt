@@ -13,7 +13,7 @@ sealed interface On {
     data class Point(val x: Int, val y: Int) : On
 }
 
-/** One line from Claude = one action. Short lines mean the first tap leaves while the rest is still being written. */
+/** One line from Gemini = one action. Short lines mean the first tap leaves while the rest is still being written. */
 sealed interface Act {
     data class Tap(val on: On, val long: Boolean = false) : Act
     data class Type(val on: On?, val text: String) : Act
@@ -28,7 +28,7 @@ sealed interface Act {
     data class Global(val what: String) : Act
     /** Done by the phone itself: volume, flashlight, screenshot, messages... */
     data class Phone(val what: String, val arg: String = "") : Act
-    /** Several lines in a row, as if Claude had written them. */
+    /** Several lines in a row, as if Gemini had written them. */
     data class Script(val lines: List<String>) : Act
     data class Wait(val ms: Long) : Act
     data class Show(val on: On, val text: String) : Act

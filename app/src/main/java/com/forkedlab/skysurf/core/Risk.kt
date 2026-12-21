@@ -1,13 +1,14 @@
 package com.forkedlab.skysurf.core
 
 /**
- * Buttons the app never presses on Claude's word alone. This check runs on the phone, so a web page can't talk its way past it.
- * It goes by the button's label and knows English labels only: on a phone or in an app in another language it catches nothing.
+ * Buttons the app never presses on the model's word alone. This check runs on the phone, so a web page can't talk its way past it.
+ * It goes by the button's label, the app it is in, and the field being typed into; labels in other languages still fall through.
  */
 object Risk {
     enum class Kind(val question: String) {
         SEND("Send it?"), PAY("This one costs money. Go ahead?"), DELETE("This deletes something. Go ahead?"),
-        CALL("Make the call?"), SHARE("This gives access to something. Go ahead?")
+        CALL("Make the call?"), SHARE("This gives access to something. Go ahead?"),
+        SENSITIVE("Type into a password/OTP/payment field?")
     }
 
     private val words = listOf(
@@ -18,13 +19,27 @@ object Risk {
         Kind.SEND to "send|send message|reply|post|publish|tweet|submit",
     ).map { (k, w) -> k to Regex("^(?:$w)(?: .*)?$") }
 
-    fun of(e: El?): Kind? {
+    private val financeApps = Regex("bank|paypal|revolut|n26|wise|klarna|sparkasse|commerzbank|deutsche|barclays|chase|citi|americanexpress|payment|wallet|finance", RegexOption.IGNORE_CASE)
+    private val messengerApps = Regex("whatsapp|telegram|signal|messenger|sms|mms|messages|slack|discord", RegexOption.IGNORE_CASE)
+    private val financeActions = Regex("^(?:continue|confirm|next|transfer|withdraw|deposit|approve|authorize|log in|login|sign in|open account|add money|send money|pay|buy)(?: .*)?$")
+    private val sensitiveWords = Regex("password|passcode|passwort|\\bpin\\b|otp|one[- ]time|verification code|2fa|two[- ]factor|token|secret|cvv|cvc|card number|iban|account number", RegexOption.IGNORE_CASE)
+
+    fun of(e: El?, app: String = ""): Kind? {
         if (e == null || e.editable) return null
         val t = Screen.norm(e.text)
         if (t.isEmpty()) return if (Regex("(^|_)send($|_)").containsMatchIn(e.viewId.lowercase())) Kind.SEND else null
         // Long text is content (a headline, a chat line), not a button label.
         if (t.split(' ').size > 5) return null
+        if (e.clickable && financeApps.containsMatchIn(app.lowercase()) && financeActions.matches(t)) return Kind.PAY
+        if (e.clickable && messengerApps.containsMatchIn(app.lowercase()) && Regex("^(?:send|reply|post|share)(?: .*)?$").matches(t)) return Kind.SEND
         return words.firstOrNull { it.second.matches(t) }?.first
+    }
+
+    /** A field that asks for a password, OTP, PIN or payment data gets the person's yes before typing. */
+    fun sensitive(viewId: String?, hint: String?, text: String?, password: Boolean): Boolean {
+        if (password) return true
+        val s = listOf(viewId.orEmpty(), hint.orEmpty(), text.orEmpty()).joinToString(" ")
+        return sensitiveWords.containsMatchIn(s)
     }
 
     /** "Send it" said by the person is already the yes for a send button. Money and deleting always get asked again. */

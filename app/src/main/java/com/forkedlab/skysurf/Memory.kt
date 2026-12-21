@@ -6,7 +6,7 @@ import com.forkedlab.skysurf.core.Notes
 import com.forkedlab.skysurf.core.Screen
 import java.io.File
 
-/** The notes, in a private file on the phone. A note goes to Claude only together with a request it fits. */
+/** The notes, in a private file on the phone. A note goes to Gemini only together with a request it fits. */
 class Memory(ctx: Context) {
     private val file = File(ctx.filesDir, "notes.txt")
     @Volatile var all: List<Note> = runCatching { file.readLines().mapNotNull(Note::of) }.getOrDefault(emptyList()); private set

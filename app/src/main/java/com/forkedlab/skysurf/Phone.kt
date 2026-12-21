@@ -21,9 +21,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** What the phone can do at once, without a screen to look at and without Claude. */
+/** What the phone can do at once, without a screen to look at and without Gemini. */
 class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
-    /** [say] is the spoken answer. [mine] = false: this one needs Claude after all. */
+    /** [say] is the spoken answer. [mine] = false: this one needs Gemini after all. */
     class Result(val ok: Boolean, val say: String = "", val mine: Boolean = true)
 
     private val audio = s.getSystemService(AudioManager::class.java)

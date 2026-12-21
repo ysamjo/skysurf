@@ -36,7 +36,13 @@ Der Standard ist absichtlich Flash-Lite: Im Free Tier sind dort meist 500 Reques
 
 **Free-tier mode** ist standardmäßig an: Er schaltet die spekulative Anfrage beim Sprechen ab, begrenzt einen Task auf 12 statt 30 Schritte, kürzt den Verlauf nach 16 Nachrichten/90 Sekunden und greift seltener zum Screenshot. Das senkt den Verbrauch deutlich, macht aber manche mehrstufige Aufgaben unvollständig. Mit Pay-As-You-Go in AI Studio kannst du den Schalter ausmachen.
 
-**Delta-Tree und ID-Revalidierung:** Der erste Screen enthält die vollständige Accessibility-Liste; weitere Schritte senden nur neue oder geänderte Elemente (`CHANGED`). Element-IDs bleiben über Reads stabil, entfernte Elemente werden als `gone` gemeldet. Vor jedem Tap, Feld-Tap und Enter wird die ID gegen den Live-Node geprüft (Sichtbarkeit, Klickbarkeit, Passwortschutz, Bounds). Hat sich das Element zu stark bewegt oder ist es verschwunden, wird die Aktion abgelehnt und der Screen neu gelesen.
+**Delta-Tree und ID-Revalidierung:** Der erste Screen enthält die vollständige Accessibility-Liste; weitere Schritte senden nur neue oder geänderte Elemente (`CHANGED`). Element-IDs bleiben über Reads stabil, entfernte Elemente werden als `gone` gemeldet. Vor jedem Tap, Feld-Tap und Enter wird die ID gegen den Live-Node geprüft (Sichtbarkeit, Klickbarkeit, Passwortschutz, Bounds). Hat sich das Element zu stark bewegt oder ist es verschwunden, wird die Aktion abgelehnt und der Screen neu gelesen. Bei zu vielen Änderungen oder App-Wechsel kommt automatisch wieder der volle Baum.
+
+**Quota und Kosten:** Bei `429`/`503` wartet der Client kurz (Retry-After/Backoff) und fällt bei `429` automatisch auf `gemini-3.5-flash-lite` zurück. Die App zählt die Requests des Tages lokal und zeigt sie im Setup. Alte Assistant-Antworten werden gekürzt; Screenshots bleiben nie in der History.
+
+**Sicherheit:** Riskante Labels werden zusätzlich im App-Kontext geprüft (Banking-/Payment-Apps, Messenger). Felder für Passwort, PIN, OTP, Karten- oder Kontodaten fragen vor dem Tippen nach. **Read-only mode** blockiert Tippen, Enter, Mail-Verfassen und riskante Buttons.
+
+**Build/CI:** GitHub Actions baut bei jedem Push `app-demo.apk` und führt die Unit-Tests aus (`.github/workflows/android.yml`). Version `0.2`.
 
 ## Was während eines Befehls zu Google geht
 

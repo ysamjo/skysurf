@@ -408,6 +408,8 @@ class Agent(
         private fun focused() = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
 
         private fun carryOut(act: Act) {
+            if (config.readOnly && (act is Act.Type || act is Act.Enter || act is Act.Phone && act.what == "MAIL"))
+                throw Failed("read-only mode is on")
             when (act) {
                 is Act.Tap -> {
                     var f = find(act.on)
@@ -435,6 +437,8 @@ class Agent(
                     node ?: throw Failed("no text field is open")
                     need(node.refresh() && node.isEditable, "the field is no longer editable")
                     need(!node.isPassword, "password fields are for the person only")
+                    if (Risk.sensitive(node.viewIdResourceName, node.hintText?.toString(), node.text?.toString(), node.isPassword))
+                        need(confirm(Risk.Kind.SENSITIVE.question, check), "the person said no, leave it and finish")
                     check(); touched()
                     var at: AccessibilityNodeInfo = node
                     if (!hands.type(at, act.text)) {
@@ -458,7 +462,8 @@ class Agent(
                 }
                 Act.Enter -> {
                     // Enter can send a message. If there is a send button on screen, it counts as pressing it.
-                    gate(eyes.read().els.firstOrNull { it.clickable && Risk.of(it) == Risk.Kind.SEND })
+                    val sc = eyes.read()
+                    gate(sc.els.firstOrNull { it.clickable && Risk.of(it, sc.app) == Risk.Kind.SEND }, sc.app)
                     val field = focused() ?: throw Failed("no text field is open")
                     need(field.refresh() && field.isEditable && !field.isPassword, "the field changed before Enter")
                     touched()
@@ -601,8 +606,9 @@ class Agent(
             }
         } }
 
-        private fun gate(e: El?) {
-            val kind = Risk.of(e) ?: return
+        private fun gate(e: El?, app: String = shown.app) {
+            val kind = Risk.of(e, app) ?: return
+            if (config.readOnly) throw Failed("read-only mode is on")
             if (Risk.alreadyApproved(kind, words)) return
             need(confirm(kind.question, check), "the person said no, leave it and finish")
         }
@@ -647,9 +653,33 @@ class Agent(
     }
 
     private fun push(role: String, img: String?, text: String) {
+        if (role == "user") { stripImages(); compressAssistant() }
         val m = message(role, img, text, role == "user")
         if (role == "user") { marked?.remove("cache_control"); marked = m.getJSONArray("content").run { getJSONObject(length() - 1) } }
         talk.put(m)
+    }
+
+    /** Screenshots from earlier steps are never sent again; only the newest screen may carry one. */
+    private fun stripImages() {
+        for (i in 0 until talk.length()) {
+            val c = talk.getJSONObject(i).optJSONArray("content") ?: continue
+            for (j in c.length() - 1 downTo 0) if (c.getJSONObject(j).optString("type") == "image") c.remove(j)
+        }
+    }
+
+    /** Old assistant replies stay as a short reminder; the recent ones stay complete. */
+    private fun compressAssistant() {
+        val at = (0 until talk.length()).filter { talk.getJSONObject(it).optString("role") == "assistant" }
+        for (i in at.dropLast(2)) {
+            val c = talk.getJSONObject(i).optJSONArray("content") ?: continue
+            for (j in 0 until c.length()) {
+                val b = c.getJSONObject(j)
+                if (b.optString("type") == "text") {
+                    val t = b.optString("text")
+                    if (t.length > 160) b.put("text", t.take(160).trimEnd() + " …")
+                }
+            }
+        }
     }
 
     private fun human(a: Act) = when (a) {

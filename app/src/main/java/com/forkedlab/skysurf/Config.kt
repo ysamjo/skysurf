@@ -9,6 +9,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.time.LocalDate
 
 /** Settings. The API key is typed on the phone and stored encrypted with a key that can't leave the phone. */
 class Config(ctx: Context) {
@@ -32,6 +33,20 @@ class Config(ctx: Context) {
     var frugal: Boolean
         get() = p.getBoolean("frugal", true)
         set(v) = p.edit().putBoolean("frugal", v).apply()
+
+    /** Read-only: no typing, no Enter and no risky button is confirmed while this is on. */
+    var readOnly: Boolean
+        get() = p.getBoolean("readOnly", false)
+        set(v) = p.edit().putBoolean("readOnly", v).apply()
+
+    val usageToday: Int
+        get() = if (p.getString("usageDate", "") == LocalDate.now().toString()) p.getInt("usageCount", 0) else 0
+
+    @Synchronized fun noteRequest() {
+        val today = LocalDate.now().toString()
+        val count = if (p.getString("usageDate", "") == today) p.getInt("usageCount", 0) else 0
+        p.edit().putString("usageDate", today).putInt("usageCount", count + 1).apply()
+    }
 
     /** Keep listening with the screen off, so "unlock the phone" works. */
     var always: Boolean

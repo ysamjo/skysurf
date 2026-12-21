@@ -20,7 +20,7 @@ data class El(
 
 class Screen(val app: String, val w: Int, val h: Int, val els: List<El>) {
 
-    /** The size the screenshot is sent at. The button list uses the same numbers, so Claude sees one set of coordinates. */
+    /** The size the screenshot is sent at. The button list uses the same numbers, so Gemini sees one set of coordinates. */
     val img: Pair<Int, Int> by lazy { imageSize(w, h) }
     fun toReal(x: Int, y: Int): Pair<Int, Int> =
         (x.toLong() * w / img.first).toInt().coerceIn(1, w - 2) to (y.toLong() * h / img.second).toInt().coerceIn(1, h - 2)
@@ -56,6 +56,8 @@ class Screen(val app: String, val w: Int, val h: Int, val els: List<El>) {
         val changed = els.filter { e -> before[e.id]?.let { !sameContent(it, e) } == true }
         if (removed.isEmpty() && added.isEmpty() && changed.isEmpty())
             return "app $app, ${img.first}x${img.second} unchanged (numbers stay valid)\n"
+        // A big jump (new page, list reload) is cheaper and safer as a complete list than as many small deltas.
+        if (removed.size > maxOf(12, prev.els.size / 2) || added.size + changed.size > maxOf(24, els.size / 2)) return describe()
         return buildString {
             append("app ").append(app).append(", ").append(img.first).append('x').append(img.second)
                 .append(" CHANGED (only changes; unchanged numbers stay valid)\n")

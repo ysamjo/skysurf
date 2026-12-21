@@ -68,6 +68,11 @@ class CoreTest {
         assertEquals(Risk.Kind.DELETE, Risk.of(btn(1, "Uninstall", 1)))
         assertEquals(Risk.Kind.SHARE, Risk.of(btn(1, "Share contacts", 1)))
         assertEquals(Risk.Kind.SEND, Risk.of(btn(1, "", 1, vid = "btn_send")))
+        assertEquals(Risk.Kind.PAY, Risk.of(btn(1, "Continue", 1), "com.paypal.android"))
+        assertEquals(Risk.Kind.SEND, Risk.of(btn(1, "Send", 1), "com.whatsapp"))
+        assertTrue(Risk.sensitive("", "Enter OTP", "", false))
+        assertTrue(Risk.sensitive("password", "", "", false))
+        assertFalse(Risk.sensitive("search", "Search", "", false))
         assertNull(Risk.of(btn(1, "Search", 1)))
         assertNull(Risk.of(btn(1, "Send help, my cat learned to open doors", 1)))
         assertTrue(Risk.alreadyApproved(Risk.Kind.SEND, "Okay, send it."))
@@ -273,7 +278,7 @@ class CoreTest {
             .forEach { (said, app) -> val a = cmd(said); val got = (a as? Act.Open)?.let { APPS[Apps.find(it.app, APPS)] }; if (got != app) wrong += "$said -> $a" }
         assertEquals("", wrong.joinToString("\n"))
     }
-    /** Anything that needs looking or thinking goes to Claude. */
+    /** Anything that needs looking or thinking goes to Gemini. */
     @Test fun richerSentencesAreNotFixedCommands() {
         listOf("open Chrome and find a pizza recipe", "write an email to Anna that I am late", "read the second paragraph", "turn on the light in the kitchen scene in SmartThings", "what is the best phone", "mute this video and go to the next one",
             "can you hear me", "take a screenshot and send it to Mark", "open the first result").forEach { if (cmd(it) != null) wrong += "$it -> ${cmd(it)}" }
@@ -395,6 +400,22 @@ class CoreTest {
         fun el(id: Int, text: String, y: Int, press: Boolean) = El(id, if (press) "switch" else "text", text, "", 0, y, 100, y + 20, clickable = press)
         val sc = Screen("x", 100, 1000, listOf(el(1, "", 10, true), el(2, "Stops", 50, false), el(3, "", 100, true), el(4, "", 150, true)))
         assertEquals(4, sc.by(On.Under(2, "Stops"))?.id)
+    }
+
+    @Test fun parsesGeminiSseChunks() {
+        val one = GeminiSse.parse("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"TAP 1\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":10,\"cachedContentTokenCount\":2,\"candidatesTokenCount\":5}}")
+        assertEquals(1, one.size)
+        assertEquals("TAP 1", one[0].text)
+        assertEquals("STOP", one[0].finish)
+        assertEquals(2L, one[0].cached)
+        assertEquals(12L, one[0].input)
+        assertEquals(5L, one[0].output)
+        val many = GeminiSse.parse("data: [{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"A\"}]}}]},{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"B\"}]}}]}]")
+        assertEquals("AB", many.joinToString("") { it.text })
+        val err = GeminiSse.parse("data: {\"error\":{\"message\":\"quota\"}}")
+        assertEquals("quota", err[0].error)
+        assertEquals(emptyList<GeminiChunk>(), GeminiSse.parse("data: [DONE]"))
+        assertEquals(emptyList<GeminiChunk>(), GeminiSse.parse("event: content.start"))
     }
 
     @Test fun screenDeltaKeepsNumbersAndIgnoresMoves() {

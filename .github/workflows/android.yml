@@ -1,0 +1,24 @@
+name: Android
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Build demo APK and run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDemo testDebugUnitTest --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skysurf-demo-apk
+          path: app/build/outputs/apk/demo/app-demo.apk

@@ -1,7 +1,7 @@
 package com.forkedlab.skysurf.core
 
 sealed interface Heard {
-    /** Handled on the phone, without asking Claude. */
+    /** Handled on the phone, without asking Gemini. */
     data class Quick(val act: Act, val words: String) : Heard
     data class GameMode(val on: Boolean) : Heard
     data object Stop : Heard
@@ -14,7 +14,7 @@ sealed interface Heard {
     data class Dictated(val text: String) : Heard
     /** Start learning the four game words in the speaker's voice. */
     data object Teach : Heard
-    /** A full sentence for Claude. */
+    /** A full sentence for Gemini. */
     data class Task(val words: String) : Heard
 }
 

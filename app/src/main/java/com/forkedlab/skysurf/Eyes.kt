@@ -27,7 +27,7 @@ class Eyes(private val s: AccessibilityService) {
 
     fun node(e: El) = nodes[e.id]
 
-    /** While a page slides in there is no app window at all for a moment. An empty list would only send Claude looking at pictures. */
+    /** While a page slides in there is no app window at all for a moment. An empty list would only send Gemini looking at pictures. */
     fun read(): Screen {
         var sc = once(); var left = 20
         while ((sc.app == "unknown" || sc.els.isEmpty()) && left-- > 0) { Thread.sleep(40); if (halted()) break; sc = once() }
@@ -41,21 +41,21 @@ class Eyes(private val s: AccessibilityService) {
         var app = "unknown"
         val wins = runCatching { s.windows }.getOrDefault(emptyList())
             .filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
-        for (w in wins) {
+        for ((wi, w) in wins.withIndex()) {
             val root = (if (Build.VERSION.SDK_INT >= 33) w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_BREADTH_FIRST) else w.root) ?: continue
             // Text goes in directly, so the keys on the keyboard are only clutter.
             if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
             // The navigation bar and the edge handle are always there and only cost reading time.
             if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM && Rect().also(w::getBoundsInScreen).let { it.height() < m.height() / 8 || it.width() < m.width() / 8 }) continue
             if (w.isActive && w.type == AccessibilityWindowInfo.TYPE_APPLICATION) app = root.packageName?.toString() ?: app
-            walk(root, els, map, m, 0, "", ord)
+            walk(root, els, map, m, 0, "", ord, "w$wi")
             if (els.size >= MAX) break
         }
         nodes = map
         return Screen(app, m.width(), m.height(), els)
     }
 
-    private fun walk(n: AccessibilityNodeInfo, out: MutableList<El>, map: MutableMap<Int, AccessibilityNodeInfo>, full: Rect, depth: Int, said: String, ord: MutableMap<String, Int>) {
+    private fun walk(n: AccessibilityNodeInfo, out: MutableList<El>, map: MutableMap<Int, AccessibilityNodeInfo>, full: Rect, depth: Int, said: String, ord: MutableMap<String, Int>, path: String) {
         if (out.size >= MAX || depth > 60 || !n.isVisibleToUser) return
         val r = Rect().also(n::getBoundsInScreen)
         val inside = r.intersect(full) && r.width() > 4 && r.height() > 4
@@ -80,7 +80,8 @@ class Eyes(private val s: AccessibilityService) {
             val viewId = n.viewIdResourceName?.substringAfter('/').orEmpty()
             val hintText = hint.take(60)
             val password = n.isPassword
-            val base = "$role|$viewId|$clean|$hintText|${if (password) 1 else 0}"
+            val pathKey = if (viewId.isNotEmpty()) "id:$viewId|$path" else "p:$path|$clean"
+            val base = "$role|$pathKey|$hintText|${if (password) 1 else 0}"
             val occurrence = ord.merge(base, 1, Int::plus) ?: 1
             val id = stableIds.getOrPut("$base#$occurrence") { nextId++ }
             out += El(
@@ -93,7 +94,7 @@ class Eyes(private val s: AccessibilityService) {
         }
         for (i in 0 until n.childCount) {
             val c = n.getChild(i) ?: continue
-            walk(c, out, map, full, depth + 1, known, ord)
+            walk(c, out, map, full, depth + 1, known, ord, "$path/$i")
         }
     }
 
@@ -291,7 +292,7 @@ class Eyes(private val s: AccessibilityService) {
         }
     }
 
-    /** A JPEG at exactly the size Claude will look at. */
+    /** A JPEG at exactly the size Gemini will look at. */
     fun photo(size: Pair<Int, Int>): String? {
         val wait = 350 - (SystemClock.uptimeMillis() - lastShot)
         if (wait > 0) Thread.sleep(wait)

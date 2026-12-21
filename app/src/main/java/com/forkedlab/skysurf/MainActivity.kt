@@ -53,6 +53,7 @@ class MainActivity : Activity() {
         add(key)
         add(button("Save key") { if (key.text.isNotBlank()) { config.apiKey = key.text.toString(); build() } })
         add(label("Free key from Google AI Studio. Requests go to your API project, not your Gemini subscription.", 14f, GREY))
+        add(label("Requests today: ${config.usageToday}", 14f, GREY))
 
         head("Try a command")
         val cmd = field("Open Chrome and find a pizza dough recipe", false)
@@ -87,6 +88,7 @@ class MainActivity : Activity() {
             }
         })
         toggle("Free-tier mode: fewer requests, shorter tasks", config.frugal) { config.frugal = it }
+        toggle("Read-only mode: no typing, Enter or risky buttons", config.readOnly) { config.readOnly = it }
         toggle("Talk back", config.speak) { config.speak = it }
         toggle("Show the stopwatch", config.showClock) { config.showClock = it }
         toggle("Old way: one screenshot, one action", config.oldWay) { config.oldWay = it }

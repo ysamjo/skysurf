@@ -1,6 +1,6 @@
 package com.forkedlab.skysurf.core
 
-/** Things the phone does by itself, without asking Claude, in the ways people really say them. English only. */
+/** Things the phone does by itself, without asking Gemini, in the ways people really say them. English only. */
 object Commands {
     /** [open]: longer sentences can start with the same words ("open Chrome and find..."), so wait a little longer for the rest. */
     data class Hit(val act: Act, val open: Boolean = false) {
@@ -97,7 +97,7 @@ object Commands {
         }
         val app = openApp.matchEntire(t)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
         if (app != null && knowsApp(app)) return Hit(Act.Open(app), true)
-        // A famous app that isn't here: say so at once instead of sending Claude to look for it.
+        // A famous app that isn't here: say so at once instead of sending Gemini to look for it.
         if (app != null) Apps.famous(app)?.let { return Hit(Act.Phone("MISSING", it), true) }
         return null
     }
@@ -106,7 +106,7 @@ object Commands {
     /** What may follow a finished command. Without one of these the words may still belong to it: "turn the volume up on the TV". */
     private val goesOn = Regex("^(?:(?:and|then|also) )*(?:turn|set|show|open|wake|find|play|pause|take|go|call|tell|search|look|start|write|make|read|check|get|give|put|switch|navigate|google|mute|what|how|when) .*")
 
-    /** The simple things at the start of a longer wish: "wake me up at 7, turn the volume up and show me Tokyo". The phone does them while Claude is still reading. */
+    /** The simple things at the start of a longer wish: "wake me up at 7, turn the volume up and show me Tokyo". The phone does them while Gemini is still reading. */
     fun head(raw: String): List<Act.Phone> {
         var w = plain(raw).split(' '); val out = ArrayList<Act.Phone>()
         while (w.size > 2) {

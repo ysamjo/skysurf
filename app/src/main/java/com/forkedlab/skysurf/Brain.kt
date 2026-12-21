@@ -1,5 +1,6 @@
 package com.forkedlab.skysurf
 
+import com.forkedlab.skysurf.core.GeminiSse
 import com.forkedlab.skysurf.core.LineBuffer
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,29 +56,65 @@ class Brain(private val config: Config) {
                 .put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", contents(messages))
             .put("generationConfig", JSONObject().put("maxOutputTokens", 4096))
-        val c = URL("$ENDPOINT/models/${config.model}:streamGenerateContent?alt=sse").openConnection() as HttpURLConnection
-        live = c
-        var answered = false
-        try {
-            if (cancelled) throw BrainError("cancelled")
-            c.requestMethod = "POST"; c.doOutput = true
-            c.connectTimeout = 4000; c.readTimeout = patience
-            c.setRequestProperty("content-type", "application/json")
-            c.setRequestProperty("x-goog-api-key", key)
-            val bytes = body.toString().toByteArray()
-            c.setFixedLengthStreamingMode(bytes.size)
-            c.outputStream.use { it.write(bytes) }
-            val code = c.responseCode; answered = true
-            if (code != 200) {
-                val e = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw BrainError(message(e).take(200))
+        val bytes = body.toString().toByteArray()
+        val primary = config.model
+        val models = if (primary == FALLBACK_MODEL) listOf(primary) else listOf(primary, FALLBACK_MODEL)
+        var lastError: String? = null
+        for (model in models) {
+            var tries = 0
+            while (tries < 2) {
+                if (cancelled) throw BrainError("cancelled")
+                config.noteRequest()
+                val c = URL("$ENDPOINT/models/$model:streamGenerateContent?alt=sse").openConnection() as HttpURLConnection
+                live = c
+                var answered = false
+                try {
+                    c.requestMethod = "POST"; c.doOutput = true
+                    c.connectTimeout = 4000; c.readTimeout = patience
+                    c.setRequestProperty("content-type", "application/json")
+                    c.setRequestProperty("x-goog-api-key", key)
+                    c.setFixedLengthStreamingMode(bytes.size)
+                    c.outputStream.use { it.write(bytes) }
+                    val code = c.responseCode; answered = true
+                    if (code == 200) return stream(c, onFirstText, onLine)
+                    val e = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    lastError = message(e).take(200)
+                    if (code == 401 || code == 403) throw BrainError(lastError!!)
+                    if (code == 429) {
+                        // Daily/minute quota: go straight to the cheaper fallback model instead of burning retries.
+                        if (model != FALLBACK_MODEL) break
+                        tries++
+                        if (tries >= 2) break
+                        sleepCancellable((retryAfter(c) ?: 2000L).coerceAtMost(8000))
+                        continue
+                    }
+                    if (code == 503 || code == 500) {
+                        tries++
+                        if (tries >= 2) break
+                        sleepCancellable((retryAfter(c) ?: if (tries == 1) 1200L else 4000L).coerceAtMost(8000))
+                        continue
+                    }
+                    if (code == 404) break
+                    throw BrainError(lastError!!)
+                } catch (e: IOException) {
+                    if (cancelled) return Reply("", "cancelled", 0, 0, 0)
+                    if (!answered) throw Silent(e)
+                    throw BrainError("No connection to Gemini (${e.javaClass.simpleName}).")
+                } finally { live = null }
             }
-            return stream(c, onFirstText, onLine)
-        } catch (e: IOException) {
-            if (cancelled) return Reply("", "cancelled", 0, 0, 0)
-            if (!answered) throw Silent(e)
-            throw BrainError("No connection to Gemini (${e.javaClass.simpleName}).")
-        } finally { live = null }
+        }
+        throw BrainError(lastError ?: "No connection to Gemini.")
+    }
+
+    private fun retryAfter(c: HttpURLConnection): Long? =
+        c.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.let { (it * 1000).coerceAtMost(8000) }
+
+    private fun sleepCancellable(ms: Long) {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) {
+            if (cancelled) throw BrainError("cancelled")
+            Thread.sleep(100)
+        }
     }
 
     private fun stream(c: HttpURLConnection, onFirstText: () -> Unit, onLine: (String) -> Unit): Reply {
@@ -89,30 +126,20 @@ class Brain(private val config: Config) {
                 val s = r.readLine() ?: break
                 if (!s.startsWith("data:")) continue
                 val raw = s.substring(5).trim()
-                if (raw.isEmpty() || raw == "[DONE]") break
-                val events = runCatching { JSONArray(raw) }.getOrNull() ?: JSONArray().put(JSONObject(raw))
-                for (i in 0 until events.length()) {
-                    val d = events.getJSONObject(i)
-                    d.optJSONObject("error")?.let { throw BrainError(it.optString("message", "Gemini error").take(200)) }
-                    d.optJSONObject("usageMetadata")?.let { u ->
-                        cached = u.optLong("cachedContentTokenCount")
-                        input = u.optLong("promptTokenCount") + cached
-                        output = u.optLong("candidatesTokenCount")
+                if (raw.isEmpty()) continue
+                if (raw == "[DONE]") break
+                for (chunk in GeminiSse.parse(s)) {
+                    chunk.error?.let { throw BrainError(it.take(200)) }
+                    chunk.cached?.let { cached = it }
+                    chunk.input?.let { input = it }
+                    chunk.output?.let { output = it }
+                    if (chunk.text.isNotEmpty()) {
+                        if (first) { first = false; onFirstText() }
+                        all.append(chunk.text); lines.add(chunk.text)
                     }
-                    val candidates = d.optJSONArray("candidates") ?: continue
-                    for (j in 0 until candidates.length()) {
-                        val candidate = candidates.getJSONObject(j)
-                        val parts = candidate.optJSONArray("content") ?: continue
-                        for (k in 0 until parts.length()) {
-                            parts.optJSONObject(k)?.optString("text")?.takeIf { it.isNotEmpty() }?.let { t ->
-                                if (first) { first = false; onFirstText() }
-                                all.append(t); lines.add(t)
-                            }
-                        }
-                        candidate.optString("finishReason").takeIf { it.isNotBlank() }?.let { stop = reason(it) }
-                    }
-                    if (stop.isNotBlank()) break
+                    if (chunk.finish.isNotBlank()) stop = reason(chunk.finish)
                 }
+                if (stop.isNotBlank()) break
             }
         }
         // A half-written last line after the length limit could be a wrong action, so it is dropped.
@@ -120,7 +147,7 @@ class Brain(private val config: Config) {
         return Reply(all.toString(), if (cancelled) "cancelled" else stop, cached, input, output)
     }
 
-    /** Claude's messages become Gemini contents; images stay base64 JPEGs. */
+    /** Previous messages become Gemini contents; images stay base64 JPEGs. */
     private fun contents(messages: JSONArray): JSONArray {
         val out = JSONArray()
         for (i in 0 until messages.length()) {
@@ -156,5 +183,8 @@ class Brain(private val config: Config) {
         j.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() } ?: text
     }.getOrDefault(text)
 
-    private companion object { const val ENDPOINT = "https://generativelanguage.googleapis.com/v1beta" }
+    private companion object {
+        const val ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
+        const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+    }
 }
