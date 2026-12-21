@@ -1,30 +1,38 @@
 # SkySurf (Fork: Gemini statt Claude)
 
-Sprachgesteuerter Android-Agent: Du sprichst, die App liest den Bildschirm und drückt die Buttons. Dieser Fork nutzt **dein bestehendes Google AI Pro-/Ultra-Abo** über Google OAuth statt eines Claude-API-Keys.
+Sprachgesteuerter Android-Agent: Du sprichst, die App liest den Bildschirm und drückt die Buttons. Dieser Fork nutzt die **offizielle Gemini API** mit einem eigenen API-Key statt eines Claude-API-Keys.
 
 Upstream: [ivtrade777/skysurf](https://github.com/ivtrade777/skysurf). MIT-Lizenz, siehe [LICENSE](LICENSE).
 
 > Experiment, kein fertiges Produkt. Getestet wurde die Basis auf einem Samsung Galaxy A55. Die App hat volle Bildschirmkontrolle und kann Fehler machen. Keine APK beilegen – selbst bauen und nach Möglichkeit auf einem Ersatzgerät testen.
 
+## Wichtige Einordnung
+
+Der Key kommt aus **Google AI Studio**, nicht aus deinem Google AI Pro-/Ultra-Abo. Die Nutzung läuft über ein eigenes API-Projekt mit eigenen Kontingenten; im Free Tier entstehen keine Kosten, aber es gilt:
+
+- strengere Rate-Limits pro Modell und Projekt,
+- Inhalte können zur Verbesserung der Produkte verwendet werden,
+- kein Zugriff auf alle Modelle (Pro-Modelle sind im Free Tier nicht verfügbar).
+
+Eine Version mit direkter Nutzung des Abo-OAuth-Tokens wurde bewusst verworfen: Die [Antigravity-Nutzungsbedingungen](https://antigravity.google/terms/) verbieten die Verwendung der Zugangsdaten außerhalb der offiziellen Runtime.
+
+## Free-Key in 3 Schritten
+
+1. Mit dem Google-Konto auf https://aistudio.google.com/apikey anmelden.
+2. **Create API key** wählen, ggf. ein Projekt erstellen. Kein Billing einrichten, damit es beim Free Tier bleibt.
+3. Key kopieren und in der App unter **Gemini API key** einfügen. Die aktuellen Limits stehen unter https://aistudio.google.com/ratelimit.
+
+Neue Keys sind seit Mai 2026 Auth-Keys und können bis zu einer Minute brauchen, bis sie aktiv sind. Bei `401` kurz warten und erneut versuchen.
+
 ## Was sich gegenüber dem Original ändert
 
 | Original | Dieser Fork |
 |---|---|
-| Claude Messages API, `x-api-key` | Google Cloud Code Assist (`v1internal:streamGenerateContent`), OAuth-Bearer-Token |
-| Anthropic-Konto, separate Abrechnung | Google-Konto mit AI Pro/Ultra, Kontingent deines Abos |
-| API-Key-Feld in der App | „Sign in with Google“ mit PKCE, Refresh-Token im Android-Keystore |
-| `claude-*-5-5` | `gemini-3-flash-agent` (Standard), `gemini-3.5-flash-low`, `gemini-3.1-pro-low` |
+| Claude Messages API, `x-api-key` | Gemini `v1beta:streamGenerateContent?alt=sse`, `x-goog-api-key` |
+| Anthropic-Konto | Google AI Studio API-Projekt |
+| `claude-*-5-5` | `gemini-3.5-flash-lite` (Standard), `gemini-3.8-flash`, `gemini-3.1-flash-lite` |
 
-Die OAuth-Client-ID ist die öffentliche ID der Antigravity-Clients. Es gibt **keinen eigenen API-Key und keine zweite Rechnung**. Die Endpunkte sind intern/undokumentiert; Google kann sie ändern oder die Nutzung durch Drittanbieter einschränken. Nutzung auf eigenes Risiko.
-
-## So funktioniert die Anmeldung
-
-1. In der App **Sign in with Google** antippen.
-2. Google öffnet sich im Browser; mit dem Google-Konto anmelden, das das Abo hat.
-3. Der Browser leitet auf `http://localhost:51121/oauth-callback` zurück. Ein lokaler Server in der App nimmt den Code entgegen.
-4. Die App tauscht den Code über PKCE gegen Access-/Refresh-Token, fragt einmal die Projekt-ID ab und speichert alles verschlüsselt im app-privaten Speicher.
-
-Das Access-Token wird automatisch erneuert. **Sign out** löscht die gespeicherten Token. Die E-Mail-Adresse wird nur angezeigt, damit du siehst, welches Konto aktiv ist.
+Der Standard ist absichtlich Flash-Lite: Im Free Tier sind dort meist 500 Requests/Tag drin, bei `gemini-3.8-flash` oft nur 20. Deine tatsächlichen Werte stehen in AI Studio.
 
 ## Was während eines Befehls zu Google geht
 
@@ -33,7 +41,7 @@ Das Access-Token wird automatisch erneuert. **Sign out** löscht die gespeichert
 - ein Screenshot, wenn der Bildschirm zu wenige Beschriftungen hat,
 - passend erscheinende Notizen.
 
-Passwortfelder werden aus der Liste ausgelassen. Ein Screenshot zeigt natürlichen alles, was gerade sichtbar ist. Spracherkennung macht Android selbst; ohne On-Device-Erkennung kann Android Audio an den Erkennungsdienst schicken. Es gibt keine Analytics und keine weitere Übertragung.
+Passwortfelder werden aus der Liste ausgelassen. Ein Screenshot zeigt natürlich alles, was gerade sichtbar ist. Spracherkennung macht Android selbst; ohne On-Device-Erkennung kann Android Audio an den Erkennungsdienst schicken. Es gibt keine Analytics in der App.
 
 ## Sicherheitsgrenzen
 
@@ -48,7 +56,7 @@ Die Prüfung riskanter Buttons läuft über englische Labels. Ein Icon-Button od
 
 ## Build & Install
 
-Android Studio oder JDK 17+ mit Android SDK (API 35), Android 11+ und USB-Debugging, plus das Google-Konto mit AI Pro/Ultra.
+Android Studio oder JDK 17+ mit Android SDK (API 35), Android 11+ und USB-Debugging, plus der API-Key.
 
 ```
 ./gradlew assembleDemo
@@ -62,7 +70,7 @@ Einrichtung auf dem Handy:
 1. Mikrofon erlauben.
 2. Bildschirmsteuerung aktivieren (Einstellungen → Bedienungshilfen → Installierte Apps → Skysurf).
 3. Optional Benachrichtigungszugriff aktivieren.
-4. **Sign in with Google** und das Abo-Konto wählen.
+4. API-Key einfügen und speichern.
 5. Den Skysurf-Punkt über dem Bildschirm antippen und sprechen.
 
 ## Bedienung
@@ -78,10 +86,8 @@ Einrichtung auf dem Handy:
 
 | Datei | Aufgabe |
 |---|---|
-| `GoogleAuth.kt` | OAuth, PKCE, Token-Refresh, Projekt-Ermittlung |
-| `SignInActivity.kt` | Browser-Login und lokaler Callback-Server |
+| `Config.kt` | Verschlüsselter API-Key, Modellwahl, Einstellungen |
 | `Brain.kt` | Gemini-Streaming, Nachrichtenformat, Token-Zählung |
-| `Config.kt` | Verschlüsselte Token, Modellwahl, Einstellungen |
 | `Voice.kt`, `Mic.kt` | Mikrofon, Spracherkennung, Antwort |
 | `core/Ears.kt`, `core/Commands.kt` | Satzende und lokale Kurzbefehle |
 | `Eyes.kt`, `core/Screen.kt` | Bildschirm als nummerierte Liste |

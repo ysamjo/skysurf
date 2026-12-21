@@ -25,7 +25,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        // The setup can show the signed-in account, so keep it out of screenshots and recordings.
+        // The key field is on this screen, so keep it out of screenshots and recordings.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         config = Config(this)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(22), px(28), px(22), px(140)) }
@@ -34,10 +34,6 @@ class MainActivity : Activity() {
 
     override fun onResume() { super.onResume(); build() }
     override fun onRequestPermissionsResult(code: Int, p: Array<out String>, r: IntArray) = build()
-    override fun onActivityResult(req: Int, result: Int, data: Intent?) {
-        super.onActivityResult(req, result, data)
-        if (req == 7 && result == RESULT_OK) build()
-    }
 
     private fun build() {
         page.removeAllViews()
@@ -52,14 +48,11 @@ class MainActivity : Activity() {
         val inbox = Inbox.me != null
         row("Read notifications", if (inbox) "Ready" else "Turn on", inbox) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         add(label("For \"who is it from\", \"read the message\" and \"reply\". The phone reads messages out by itself.", 14f, GREY))
-        row("Google account", if (config.signedIn) config.email.ifBlank { "Signed in" } else "Not signed in", config.signedIn) {
-            startActivityForResult(Intent(this, SignInActivity::class.java), 7)
-        }
-        add(button(if (config.signedIn) "Switch Google account" else "Sign in with Google") {
-            startActivityForResult(Intent(this, SignInActivity::class.java), 7)
-        })
-        add(label("Uses your existing Google AI Pro/Ultra plan. No API key and no separate API bill.", 14f, GREY))
-        if (config.signedIn) add(button("Sign out") { config.signOut(); build() })
+        row("Gemini API key", if (config.hasKey) "Saved" else "Missing", config.hasKey) {}
+        val key = field(if (config.hasKey) "Type a new key to replace it" else "Your key", true)
+        add(key)
+        add(button("Save key") { if (key.text.isNotBlank()) { config.apiKey = key.text.toString(); build() } })
+        add(label("Free key from Google AI Studio. Requests go to your API project, not your Gemini subscription.", 14f, GREY))
 
         head("Try a command")
         val cmd = field("Open Chrome and find a pizza dough recipe", false)

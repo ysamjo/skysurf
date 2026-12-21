@@ -26,8 +26,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".SignInActivity" android:exported="false" android:label="Sign in to Google"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".TalkTile" android:exported="true" android:icon="@drawable/ic_app" android:label="Skysurf" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
