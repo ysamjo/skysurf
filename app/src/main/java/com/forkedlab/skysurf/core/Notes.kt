@@ -3,7 +3,7 @@ package com.forkedlab.skysurf.core
 /** What worked before, so it doesn't have to be found out twice. One line of text per note. */
 data class Note(val words: String, val steps: String, val taught: Boolean, val good: Int = 0, val bad: Int = 0) {
     fun line() = listOf(words, steps, if (taught) "1" else "0", "$good", "$bad").joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') }
-    fun forClaude() = if (taught) "THE PERSON TAUGHT YOU EARLIER: $steps" else "THIS WORKED BEFORE for \"$words\" (the app may have changed since): ${steps.replace(" ;; ", " // ")}"
+    fun forPrompt() = if (taught) "THE PERSON TAUGHT YOU EARLIER: $steps" else "THIS WORKED BEFORE for \"$words\" (the app may have changed since): ${steps.replace(" ;; ", " // ")}"
     companion object {
         fun of(line: String) = line.split('\t').takeIf { it.size == 5 }?.let { Note(it[0], it[1], it[2] == "1", it[3].toIntOrNull() ?: 0, it[4].toIntOrNull() ?: 0) }
     }

@@ -22,7 +22,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The loop: screen to Claude, lines back, each line done the moment it arrives, new screen to Claude, until DONE. */
+/** The loop: screen to Gemini, lines back, each line done the moment it arrives, new screen to Gemini, until DONE. */
 class Agent(
     private val s: AccessibilityService, private val config: Config, private val eyes: Eyes, private val hands: Hands,
     private val overlay: Overlay, private val phone: Phone, private val memory: Memory, private val watch: Stopwatch,
@@ -80,7 +80,7 @@ class Agent(
 
     private var warmAt = -1_000_000L
     /** Somebody began to talk: have a connection open by the time they finish. */
-    fun speaking() { val now = SystemClock.uptimeMillis(); if (now - warmAt > 20_000 && config.hasKey) { warmAt = now; Brain(config).warmUp() } }
+    fun speaking() { val now = SystemClock.uptimeMillis(); if (now - warmAt > 20_000 && config.signedIn) { warmAt = now; Brain(config).warmUp() } }
 
     /** What was opened while the person was still talking, and when. */
     @Volatile private var opened: Pair<Act, Long>? = null
@@ -99,7 +99,7 @@ class Agent(
 
     /** They may have finished. Asking now saves the wait for the end of the pause; if they go on talking, the answer is thrown away. */
     fun prepare(words: String) {
-        if (running || config.oldWay || !config.hasKey) return
+        if (running || config.oldWay || !config.signedIn) return
         work.execute {
             if (running) return@execute
             runCatching {
@@ -120,7 +120,7 @@ class Agent(
         "TODAY ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.US).format(Date())}\n" +
         (if (changed) "CHANGE OF MIND, the person now says: $words" else "SAID: $words") +
             (if (changed) emptyList() else Commands.head(words).map { "${it.what} ${it.arg}".trim() } + listOfNotNull(openedNow()?.let(::line))).let { h -> if (h.isEmpty()) "" else "\nALREADY DONE by the phone itself: ${h.joinToString()}. Do only the rest, and name everything in DONE." } +
-            used.joinToString("") { "\nNOTE ${it.forClaude()}" } +
+            used.joinToString("") { "\nNOTE ${it.forPrompt()}" } +
             "\nSCREEN ${shown.describe()}\n$REMIND"
 
     /** Old screens are long and nobody needs them any more. What was said and done stays. */
@@ -200,8 +200,8 @@ class Agent(
                         val ok = Inbox.answer(s, m, text); watch.action(); watch.finish(if (ok) "ok" else "failed")
                         tell(if (ok) "Sent" else sorry())
                     } else {
-                        // This app can't be answered from the notification. Open the chat and leave the typing to Claude.
-                        watch.finish("to Claude"); runCatching { m.open?.send() }; running = false
+                        // This app can't be answered from the notification. Open the chat and leave the typing to Gemini.
+                        watch.finish("to Gemini"); runCatching { m.open?.send() }; running = false
                         task("type this message here and send it: $text", SystemClock.uptimeMillis())
                     }
                 } else { watch.finish("no"); tell("Okay, not sent") }
@@ -230,7 +230,7 @@ class Agent(
         }
     }
 
-    /** Performs given lines as if Claude had written them. */
+    /** Performs given lines as if Gemini had written them. */
     fun script(lines: List<String>) = lines(lines, lines.joinToString(" / "), SystemClock.uptimeMillis())
     private fun lines(lines: List<String>, words: String, lastWordAt: Long) {
         stop("new command")
@@ -348,7 +348,7 @@ class Agent(
 
     private fun keyboard(on: Boolean) { runCatching { s.softKeyboardController.setShowMode(if (on) AccessibilityService.SHOW_MODE_AUTO else AccessibilityService.SHOW_MODE_HIDDEN) } }
 
-    /** One reply from Claude, performed line by line against the screen it was written for. */
+    /** One reply from Gemini, performed line by line against the screen it was written for. */
     private inner class Round(val words: String, val shown: Screen, val check: () -> Unit, val again: MutableList<String> = ArrayList()) {
         val log = StringBuilder()
         val ok = ArrayList<String>()
