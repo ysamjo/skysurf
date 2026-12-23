@@ -42,12 +42,19 @@ class Overlay(
     /** What was heard and done. Only to be read: every touch goes straight through to the app below, and it fades away. */
     private val strip = LinearLayout(s).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(px(14), px(6), px(14), px(6))
-        background = GradientDrawable().apply { cornerRadius = 18 * dp; setColor(0x730B0F14) }
+        setPadding(px(18), px(9), px(18), px(9))
+        background = GradientDrawable().apply { cornerRadius = 24 * dp; setColor(0xD90B0F14.toInt()); setStroke(px(1), 0x3322D3EE) }
         addView(words); addView(clock); alpha = 0f
     }
     /** Yes and No are on the screen only while there is a question. */
-    private val answer = LinearLayout(s).apply { addView(button("Yes", true)); addView(button("No", false)); visibility = View.GONE }
+    private val answer = LinearLayout(s).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(6), px(6), px(6), px(6))
+        background = GradientDrawable().apply { cornerRadius = 28 * dp; setColor(0xD90B0F14.toInt()); setStroke(px(1), 0x3322D3EE) }
+        addView(button("Ja", true), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(4) })
+        addView(button("Nein", false), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(4) })
+        visibility = View.GONE
+    }
     private val fade = Runnable { strip.animate().alpha(0f).setDuration(350).start() }
     private var atTop = false
     private var low = false
@@ -65,7 +72,7 @@ class Overlay(
         wm.addView(canvas, place(-1, -1, false))
         words.maxWidth = (s.resources.displayMetrics.widthPixels * .74f).toInt()
         wm.addView(strip, place(-2, -2, false).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = navBar() + px(6) })
-        wm.addView(answer, place(-2, -2, true).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = navBar() + px(48) })
+        wm.addView(answer, place(-2, -2, true).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = navBar() + px(56) })
         dot.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_OUTSIDE -> { onOutsideTouch(); false }
@@ -142,22 +149,32 @@ class Overlay(
     private fun label(size: Float, c: Int) = TextView(s).apply { textSize = size; setTextColor(c); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         setShadowLayer(2f, 0f, 1f, 0xCC000000.toInt()) }
     private fun button(t: String, v: Boolean) = TextView(s).apply {
-        text = t; textSize = 16f
+        text = t; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(if (v) 0xFF0B0F14.toInt() else Color.WHITE)
-        setPadding(px(18), px(10), px(18), px(10))
-        background = GradientDrawable().apply { cornerRadius = 20 * dp; setColor(if (v) LIME else 0xFF334155.toInt()) }
-        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) }
+        setPadding(px(20), px(10), px(20), px(10))
+        background = GradientDrawable().apply { cornerRadius = 22 * dp; setColor(if (v) LIME else 0xFF1E293B.toInt()); if (!v) setStroke(px(1), 0xFF334155.toInt()) }
         setOnClickListener { onAnswer(v) }
     }
 
     private class Dot(c: Context) : View(c) {
         var mood = Mood.OFF
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val core = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
-            val k = if (mood == Mood.OFF) 1.0 else .8 + .2 * sin(SystemClock.uptimeMillis() / 160.0)
-            p.color = mood.color
-            canvas.drawCircle(width / 2f, height / 2f, (7 * resources.displayMetrics.density * k).toFloat(), p)
-            if (mood != Mood.OFF) postInvalidateOnAnimation()
+            val d = resources.displayMetrics.density
+            val cx = width / 2f; val cy = height / 2f; val r = 7 * d
+            val alive = mood != Mood.OFF
+            val k = if (alive) (.86f + .14f * sin(SystemClock.uptimeMillis() / 180.0)).toFloat() else 1f
+            if (alive) {
+                halo.color = mood.color; halo.alpha = (70 * k).toInt()
+                canvas.drawCircle(cx, cy, r * 2.1f * k, halo)
+                postInvalidateOnAnimation()
+            }
+            fill.color = mood.color; fill.setShadowLayer(6f, 0f, 0f, mood.color)
+            canvas.drawCircle(cx, cy, r * k, fill); fill.clearShadowLayer()
+            core.color = Color.WHITE; core.alpha = if (alive) 80 else 40
+            canvas.drawCircle(cx, cy - r * .3f * k, r * .28f * k, core)
         }
     }
 
