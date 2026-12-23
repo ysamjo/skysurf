@@ -66,7 +66,8 @@ class AgentService : AccessibilityService() {
         ears.wakeWord = config.wake
         ears.onSleep = { overlay.mood(Overlay.Mood.OFF) }
         ownWords()
-        overlay.show()
+        overlay.show(config.dot)
+        if (!config.wake) overlay.say(idleHint(), Overlay.Mood.OFF)
         Thread { agent.learnApps() }.start()
         // The list goes stale when an app is installed or removed.
         registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { Thread { agent.learnApps() }.start() } }.also { appsChanged = it },
@@ -108,6 +109,19 @@ class AgentService : AccessibilityService() {
 
     private fun micOk() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /** What to show when Skysurf is idle. */
+    private fun idleHint() = when {
+        config.dot -> "Tippe auf den Punkt zum Sprechen"
+        config.wake -> "Sag \"ok pixel\""
+        else -> "Starte Skysurf über Seitentaste oder Schnellzugriff"
+    }
+
+    /** The trigger dot setting changed in the app. */
+    fun dotChanged() {
+        if (::overlay.isInitialized) overlay.dot(config.dot)
+        if (::overlay.isInitialized && !listener.on) overlay.say(idleHint(), Overlay.Mood.OFF)
+    }
+
     /** Wait for the wake word in the background, without listening to commands yet. */
     private fun startWake() {
         if (!config.wake || listener.on || !micOk()) return
@@ -122,7 +136,7 @@ class AgentService : AccessibilityService() {
             if (listener.on) { ears.wakeReset(); overlay.say("Sag \"ok pixel\"", Overlay.Mood.OFF) } else startWake()
         } else if (listener.on) {
             listener.stop(); agent.stop("wake off"); mouth.stop(); ears.gameMode = false; words.teaching = null; lessons.clear(); quietAgain(); ears.wakeReset(); if (awake.isHeld) awake.release()
-            overlay.say("Tippe auf den Punkt zum Sprechen", Overlay.Mood.OFF)
+            overlay.say(idleHint(), Overlay.Mood.OFF)
         }
     }
 
@@ -142,7 +156,7 @@ class AgentService : AccessibilityService() {
         if (listener.on) {
             if (config.wake && !ears.wakeAwake) { ears.wakeUp(SystemClock.uptimeMillis()); overlay.say("Ich höre", Overlay.Mood.LISTENING); return }
             listener.stop(); agent.stop("pill"); mouth.stop(); ears.gameMode = false; words.teaching = null; lessons.clear(); quietAgain(); ears.wakeReset(); if (awake.isHeld) awake.release()
-            overlay.say("Tippe auf den Punkt zum Sprechen", Overlay.Mood.OFF)
+            overlay.say(idleHint(), Overlay.Mood.OFF)
         } else if (!micOk()) {
             overlay.say("Erlaube zuerst das Mikrofon in der App", Overlay.Mood.OFF)
         } else {

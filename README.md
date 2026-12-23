@@ -81,7 +81,7 @@ Einrichtung auf dem Handy:
 2. Bildschirmsteuerung aktivieren (Einstellungen → Bedienungshilfen → Installierte Apps → Skysurf).
 3. Optional Benachrichtigungszugriff aktivieren.
 4. API-Key einfügen und speichern.
-5. Den Skysurf-Punkt über dem Bildschirm antippen und sprechen. Oder „ok pixel“ sagen, wenn das Wake-Word im Setup an ist.
+5. „ok pixel“ sagen, wenn das Wake-Word im Setup an ist. Optional den Skysurf-Punkt im Setup einschalten und antippen; sonst startet Skysurf über Seitentaste oder Schnellzugriff.
 
 ## Bedienung
 
@@ -93,6 +93,7 @@ Einrichtung auf dem Handy:
 - Befehlssprache ist Deutsch. Für die Spracherkennung muss eine deutsche Erkennung auf dem Handy installiert sein.
 - Sprachausgabe: Standard ist die eingebaute deutsche Offline-Stimme tiny-voca-de (weiblich oder männlich wählbar). Alternativ spricht die Android-Stimme (TalkBack/TTS).
 - Wake-Word „ok pixel“: Das Mikrofon bleibt an, solange der Bildschirm an ist (oder zusätzlich bei „Listen while the screen is off“).
+- Trigger-Punkt: standardmäßig aus. Im Setup einschaltbar; dann startet und stoppt ein Tipp auf den Punkt das Zuhören.
 
 ## Eingebaute Stimme tiny-voca-de
 
@@ -100,7 +101,7 @@ Die App enthält die kleine deutsche Stimme [tiny-voca-de](https://github.com/ma
 
 - Die Stimme wird beim ersten Start einmal aus den App-Dateien kopiert.
 - Die App wird dadurch etwa 50 MB größer und enthält nur `arm64-v8a`-Bibliotheken. Auf anderen Geräten oder wenn das Modell nicht startet, fällt Skysurf automatisch auf die Android-Stimme zurück.
-- Auswahl in den Einstellungen unter **How it works**: Android-Stimme, tiny-voca-de weiblich (`DE-F`) oder männlich (`DE-M`).
+- Auswahl in den Einstellungen unter **How it works**: standardmäßig tiny-voca-de weiblich (`DE-F`); optional männlich (`DE-M`) oder Android-Stimme.
 
 ## Technik
 

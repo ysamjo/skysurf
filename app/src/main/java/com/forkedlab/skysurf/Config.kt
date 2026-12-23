@@ -53,10 +53,15 @@ class Config(ctx: Context) {
         get() = p.getBoolean("always", false)
         set(v) = p.edit().putBoolean("always", v).apply()
 
-    /** Speech output: "system" for the Android voice, "tinyf"/"tinym" for the built-in tiny-voca-de voice. */
+    /** Speech output: "system" for the Android voice, "tinyf"/"tinym" for the built-in tiny-voca-de voice (default). */
     var voice: String
         get() = p.getString("voice", "tinyf")!!.takeIf { it in VOICES } ?: "tinyf"
         set(v) = p.edit().putString("voice", v).apply()
+
+    /** The dot between the navigation buttons starts and stops listening. Off by default. */
+    var dot: Boolean
+        get() = p.getBoolean("dot", false)
+        set(v) = p.edit().putBoolean("dot", v).apply()
 
     /** Wait for the wake word "ok pixel" instead of taking every word as a command. */
     var wake: Boolean

@@ -52,13 +52,16 @@ class Overlay(
     private var atTop = false
     private var low = false
     private var asking = false
+    private var dotOn = true
+    private var screenOn = true
 
     private fun place(w: Int, h: Int, touch: Boolean) = LayoutParams(w, h, LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             if (touch) LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else LayoutParams.FLAG_NOT_TOUCHABLE,
         PixelFormat.TRANSLUCENT).apply { layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
 
-    fun show() {
+    fun show(dotOn: Boolean) {
+        this.dotOn = dotOn; screenOn = true
         wm.addView(canvas, place(-1, -1, false))
         words.maxWidth = (s.resources.displayMetrics.widthPixels * .74f).toInt()
         wm.addView(strip, place(-2, -2, false).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = navBar() + px(6) })
@@ -72,12 +75,13 @@ class Overlay(
         }
         val h = navBar().coerceIn(px(24), px(48))
         wm.addView(dot, place(px(44), h, true).apply { gravity = Gravity.BOTTOM or Gravity.START; x = (s.resources.displayMetrics.widthPixels * .36f).toInt() - px(22); y = 0 })
-        say("Tippe auf den Punkt zum Sprechen", Mood.OFF)
+        dot.visibility = if (dotOn) View.VISIBLE else View.GONE
     }
 
     fun remove() { for (v in listOf(canvas, strip, answer, dot)) runCatching { wm.removeView(v) } }
 
-    fun visible(on: Boolean) { ui.post { val v = if (on) View.VISIBLE else View.GONE; strip.visibility = v; dot.visibility = v } }
+    fun dot(on: Boolean) { ui.post { dotOn = on; dot.visibility = if (on && screenOn) View.VISIBLE else View.GONE } }
+    fun visible(on: Boolean) { ui.post { screenOn = on; val v = if (on) View.VISIBLE else View.GONE; strip.visibility = v; dot.visibility = if (on && dotOn) View.VISIBLE else View.GONE } }
     fun mood(m: Mood) { ui.post { dot.mood = m; dot.invalidate() } }
     fun say(t: String, mood: Mood? = null) { ui.post {
         words.text = t; mood?.let { dot.mood = it; dot.invalidate() }

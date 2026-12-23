@@ -44,6 +44,8 @@ class MainActivity : Activity() {
         val service = AgentService.me != null
         head("Setup")
         row("Microphone", if (mic) "Ready" else "Allow", mic) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
+        toggle("Show the trigger dot: tap to talk and stop", config.dot) { config.dot = it; AgentService.me?.dotChanged() }
+        add(label("The dot sits at the bottom of the screen between the navigation buttons. When it is off, start Skysurf with the side button, the quick settings button or the wake word.", 14f, GREY))
         toggle("Wake word: say \"ok pixel\"", config.wake) { config.wake = it; AgentService.me?.wakeChanged() }
         add(label("Say \"ok pixel\" to talk without touching the phone. The microphone stays on while the screen is on.", 14f, GREY))
         row("Screen control", if (service) "Ready" else "Turn on", service) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
