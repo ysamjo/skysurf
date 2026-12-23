@@ -442,4 +442,48 @@ class CoreTest {
         // Switching apps always sends the full screen.
         assertTrue(Screen("other", 100, 100, listOf(open)).delta(sc1).contains("app other"))
     }
+
+    @Test fun wakeWordOkPixel() {
+        val e = Ears().apply { wakeWord = true }
+        // Without the wake word nothing happens.
+        assertEquals(emptyList<Heard>(), e.hear("mach das licht an", 1000))
+        assertEquals(emptyList<Heard>(), e.poll(1500, 400))
+        // The wake word wakes it; the next words are a command.
+        assertEquals(listOf(Heard.Wake), e.hear("ok pixel", 2000))
+        e.hear("mach das licht an", 4000)
+        assertEquals(listOf(Heard.Quick(Act.Phone("FLASHLIGHT", "on"), "mach das licht an")), e.poll(5000, 700))
+        // After a pause it sleeps again.
+        var slept = false
+        e.onSleep = { slept = true }
+        assertEquals(emptyList<Heard>(), e.poll(12000, 400))
+        assertTrue(slept)
+        assertEquals(emptyList<Heard>(), e.hear("stopp", 12100))
+        // Wake word and command in one phrase also work.
+        val f = Ears().apply { wakeWord = true }
+        f.hear("okay pixel mach das licht an", 1000)
+        assertEquals(listOf(Heard.Quick(Act.Phone("FLASHLIGHT", "on"), "mach das licht an")), f.poll(2000, 700))
+    }
+
+    @Test fun germanCommands() {
+        fun c(t: String) = Commands.parse(t) { it == "rechner" }?.act
+        assertEquals(Act.Phone("VOLUME", "up"), c("mach den ton lauter"))
+        assertEquals(Act.Phone("VOLUME", "40"), c("Lautstärke auf 40 Prozent"))
+        assertEquals(Act.Phone("FLASHLIGHT", "on"), c("Mach die Taschenlampe an"))
+        assertEquals(Act.Phone("FLASHLIGHT", "off"), c("Taschenlampe aus"))
+        assertEquals(Act.Phone("SCREENSHOT"), c("mach einen Screenshot"))
+        assertEquals(Act.Phone("TIMER", "600"), c("Timer für zehn Minuten"))
+        assertEquals(Act.Phone("ALARM", "07:30"), c("Wecker für 7:30"))
+        assertEquals(Act.Phone("ALARM", "19:00"), c("Wecker um 7 abends"))
+        assertEquals(Act.Phone("BATTERY"), c("wie viel Akku habe ich"))
+        assertEquals(Act.Phone("REMEMBER"), c("merke dir das"))
+        assertEquals(Act.Phone("REMEMBER", "meine Bank ist die blaue App"), c("merke dir: meine Bank ist die blaue App"))
+        assertEquals(Act.Open("rechner"), c("öffne den Rechner"))
+        assertEquals(Act.Phone("REPLY", "bis später"), c("antworte mit bis später"))
+        assertEquals(Act.Url("https://www.google.com/search?q=wetter"), c("google nach wetter"))
+        // German words for "yes" and "stop" work in Ears too.
+        val e = Ears().apply { busy = { true } }
+        assertEquals(listOf(Heard.Stop), e.hear("stopp", 0))
+        val a = Ears().apply { waitingForAnswer = true }
+        assertEquals(listOf(Heard.Answer(true)), a.hear("ja", 100).filter { it is Heard.Answer })
+    }
 }

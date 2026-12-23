@@ -57,7 +57,7 @@ class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
             bar!!.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, v.coerceIn(r.min, r.max)) })
         }
         ui.postDelayed(closePanel, 700)
-        return Result(ok, if (ok) "" else "I could not reach the brightness")
+        return Result(ok, if (ok) "" else "Die Helligkeit lässt sich nicht einstellen")
     }
     private fun slider(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         if (n.rangeInfo != null && n.isVisibleToUser && Regex("bright", RegexOption.IGNORE_CASE).containsMatchIn("${n.contentDescription} ${n.viewIdResourceName} ${n.stateDescription}")) return n
@@ -82,12 +82,12 @@ class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
         "UNMUTE" -> {
             runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }
             if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 3, AudioManager.FLAG_SHOW_UI)
-            Result(audio.ringerMode == AudioManager.RINGER_MODE_NORMAL, "Sound is on")
+            Result(audio.ringerMode == AudioManager.RINGER_MODE_NORMAL, "Ton ist an")
         }
         "FLASHLIGHT" -> {
             val on = when (a.arg.lowercase()) { "on" -> true; "off" -> false; else -> !light }
             val id = cameras.cameraIdList.firstOrNull { cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
-            if (id != null && runCatching { cameras.setTorchMode(id, on) }.isSuccess) Result(true) else Result(false, "The camera is using the light")
+            if (id != null && runCatching { cameras.setTorchMode(id, on) }.isSuccess) Result(true) else Result(false, "Die Kamera benutzt gerade das Licht")
         }
         "SCREENSHOT" -> {
             overlay.visible(false); Thread.sleep(120)
@@ -99,31 +99,31 @@ class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
         "UNLOCK" -> Result(start(Intent(s, TalkActivity::class.java).putExtra("unlock", true)))
         "QUICKSETTINGS" -> Result(s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS))
         "INBOX" -> inbox()
-        "WHO" -> current { m -> "From ${m.from}, ${m.app}, ${ago(m.at)}" }
+        "WHO" -> current { m -> "Von ${m.from}, ${m.app}, ${ago(m.at)}" }
         "READ" -> if (SystemClock.uptimeMillis() - readAt > 180_000 && messages().isEmpty()) Result(true, mine = false)
             else current { m -> m.from + ". " + m.lines.joinToString(". ").take(600) }
-        "NEXT" -> { at++; if (at >= messages().size) { at = 0; Result(true, "That was the last one") } else current { m -> m.from + ". " + m.lines.joinToString(". ").take(600) } }
+        "NEXT" -> { at++; if (at >= messages().size) { at = 0; Result(true, "Das war die letzte Nachricht") } else current { m -> m.from + ". " + m.lines.joinToString(". ").take(600) } }
         "MAIL" -> {
             val p = a.arg.split('|').map { it.trim() }
             val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(p[0].takeIf { '@' in it }.orEmpty(), "@")))
                 .putExtra(Intent.EXTRA_SUBJECT, p.getOrElse(1) { "" }).putExtra(Intent.EXTRA_TEXT, p.getOrElse(2) { "" }.replace("\\n", "\n"))
             Result(start(Intent(i).setPackage("com.google.android.gm")) || start(i))
         }
-        "TIME" -> Result(true, "It's " + SimpleDateFormat("H:mm", Locale.US).format(Date()))
-        "DATE" -> Result(true, SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date()))
+        "TIME" -> Result(true, "Es ist " + SimpleDateFormat("H:mm", Locale.GERMANY).format(Date()))
+        "DATE" -> Result(true, "Heute ist " + SimpleDateFormat("EEEE, d. MMMM", Locale.GERMANY).format(Date()))
         "BATTERY" -> s.getSystemService(BatteryManager::class.java).run {
             val p = getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            Result(true, "$p percent" + if (isCharging) ", charging" else "")
+            Result(true, "$p Prozent" + if (isCharging) ", wird geladen" else "")
         }
         "TIMER" -> {
             val sec = seconds(a.arg)
             val ok = sec > 0 && start(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, sec).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-            Result(ok, if (ok) "Timer started" else "")
+            Result(ok, if (ok) "Timer läuft" else "")
         }
         "ALARM" -> {
             val (h, m) = Regex("(\\d{1,2})\\D+(\\d{2})").find(a.arg)?.destructured?.let { (x, y) -> x.toInt() to y.toInt() } ?: (-1 to 0)
             val ok = h in 0..23 && start(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-            Result(ok, if (ok) "Alarm set for %d:%02d".format(h, m) else "")
+            Result(ok, if (ok) "Wecker gestellt für %d:%02d".format(h, m) else "")
         }
         "PLAY" -> key(KeyEvent.KEYCODE_MEDIA_PLAY)
         "PAUSE" -> key(KeyEvent.KEYCODE_MEDIA_PAUSE)
@@ -131,8 +131,8 @@ class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
         "PREVTRACK" -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         "YOUTUBE" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a.arg))).let { Result(start(Intent(it).setPackage("com.google.android.youtube")) || start(it)) }
         "MAPS" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(a.arg))).let { Result(start(Intent(it).setPackage("com.google.android.apps.maps")) || start(it)) }
-        "MISSING" -> Result(true, "${a.arg} isn't installed on this phone")
-        "HELP" -> Result(true, "Just say what you want. I can open apps, read and answer messages, change the sound, take a screenshot, or do things in any app for you.")
+        "MISSING" -> Result(true, "${a.arg} ist auf diesem Handy nicht installiert")
+        "HELP" -> Result(true, "Sag einfach, was du willst. Ich kann Apps öffnen, Nachrichten lesen und beantworten, den Ton ändern, einen Screenshot machen oder Dinge in jeder App für dich erledigen.")
         else -> Result(false, mine = false)
     }
 
@@ -147,7 +147,7 @@ class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
     // Messages
 
     private fun messages() = Inbox.me?.all().orEmpty().filter { it.chat }
-    private val closed get() = Result(false, "Turn on notifications for Skysurf in the app first")
+    private val closed get() = Result(false, "Erlaube zuerst den Benachrichtigungszugriff für Skysurf in der App")
     fun newest(): Inbox.Msg? = messages().getOrNull(at)
     fun mails() = Inbox.me?.all().orEmpty().filter { it.mail }
 
@@ -156,23 +156,23 @@ class Phone(private val s: AccessibilityService, private val overlay: Overlay) {
         val all = Inbox.me!!.all(); val chats = all.filter { it.chat }; val rest = all.filter { !it.chat }
         at = 0; readAt = SystemClock.uptimeMillis()
         s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
-        if (all.isEmpty()) return Result(true, "Nothing new")
+        if (all.isEmpty()) return Result(true, "Nichts Neues")
         val people = chats.map { it.from }.distinct()
         val said = ArrayList<String>()
-        if (chats.isNotEmpty()) said += "${chats.size} ${if (chats.size == 1) "message" else "messages"}, from " + people.take(3).joinToString(", ") + if (people.size > 3) " and others" else ""
-        if (rest.isNotEmpty()) said += (if (chats.isEmpty()) "No messages. " else "") + "Also " + rest.map { it.app }.filter { it.isNotBlank() }.distinct().take(4).joinToString(", ")
+        if (chats.isNotEmpty()) said += "${chats.size} ${if (chats.size == 1) "Nachricht" else "Nachrichten"}, von " + people.take(3).joinToString(", ") + if (people.size > 3) " und weitere" else ""
+        if (rest.isNotEmpty()) said += (if (chats.isEmpty()) "Keine Nachrichten. " else "") + "Außerdem " + rest.map { it.app }.filter { it.isNotBlank() }.distinct().take(4).joinToString(", ")
         return Result(true, said.joinToString(". "))
     }
 
     private fun current(tell: (Inbox.Msg) -> String): Result {
         Inbox.me ?: return closed
         readAt = SystemClock.uptimeMillis()
-        val m = newest() ?: return Result(true, "No new messages")
+        val m = newest() ?: return Result(true, "Keine neuen Nachrichten")
         return Result(true, tell(m))
     }
 
     private fun ago(at: Long): String {
         val m = ((System.currentTimeMillis() - at) / 60_000).toInt()
-        return when { m < 1 -> "just now"; m < 60 -> "$m ${if (m == 1) "minute" else "minutes"} ago"; m < 1440 -> "${m / 60} ${if (m < 120) "hour" else "hours"} ago"; else -> "${m / 1440} days ago" }
+        return when { m < 1 -> "gerade eben"; m < 60 -> "vor $m ${if (m == 1) "Minute" else "Minuten"}"; m < 1440 -> "vor ${m / 60} ${if (m < 120) "Stunde" else "Stunden"}"; else -> "vor ${m / 1440} ${if (m < 2880) "Tag" else "Tagen"}" }
     }
 }

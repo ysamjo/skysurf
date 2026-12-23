@@ -44,13 +44,13 @@ class Brain(private val config: Config) {
     fun ask(system: String, messages: JSONArray, onFirstText: () -> Unit, onLine: (String) -> Unit): Reply =
         try { once(system, messages, onFirstText, onLine, 6000) } catch (_: Silent) {
             try { once(system, messages, onFirstText, onLine, 12000) } catch (e: Silent) {
-                throw BrainError("No connection to Gemini (${e.cause?.javaClass?.simpleName}).")
+                throw BrainError("Keine Verbindung zu Gemini (${e.cause?.javaClass?.simpleName}).")
             }
         }
 
     private fun once(system: String, messages: JSONArray, onFirstText: () -> Unit, onLine: (String) -> Unit, patience: Int): Reply {
         val key = config.apiKey
-        if (key.isEmpty()) throw BrainError("Add your Gemini API key in the app first.")
+        if (key.isEmpty()) throw BrainError("Füge zuerst deinen Gemini-API-Key in der App ein.")
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", system))))
@@ -99,11 +99,11 @@ class Brain(private val config: Config) {
                 } catch (e: IOException) {
                     if (cancelled) return Reply("", "cancelled", 0, 0, 0)
                     if (!answered) throw Silent(e)
-                    throw BrainError("No connection to Gemini (${e.javaClass.simpleName}).")
+                    throw BrainError("Keine Verbindung zu Gemini (${e.javaClass.simpleName}).")
                 } finally { live = null }
             }
         }
-        throw BrainError(lastError ?: "No connection to Gemini.")
+        throw BrainError(lastError ?: "Keine Verbindung zu Gemini.")
     }
 
     private fun retryAfter(c: HttpURLConnection): Long? =

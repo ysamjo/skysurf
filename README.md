@@ -81,7 +81,7 @@ Einrichtung auf dem Handy:
 2. Bildschirmsteuerung aktivieren (Einstellungen → Bedienungshilfen → Installierte Apps → Skysurf).
 3. Optional Benachrichtigungszugriff aktivieren.
 4. API-Key einfügen und speichern.
-5. Den Skysurf-Punkt über dem Bildschirm antippen und sprechen.
+5. Den Skysurf-Punkt über dem Bildschirm antippen und sprechen. Oder „ok pixel“ sagen, wenn das Wake-Word im Setup an ist.
 
 ## Bedienung
 
@@ -90,7 +90,8 @@ Einrichtung auf dem Handy:
 - Neue Benachrichtigungen werden vorgelesen; Antworten erst nach „ja“ gesendet.
 - Game Mode: vier Richtungen aus der eigenen Stimme lernen.
 - Erfolgreiche Abläufe können als Notiz gespeichert und wiederverwendet werden.
-- Nur Englisch als Befehlssprache.
+- Befehlssprache ist Deutsch. Deutsche Spracherkennung und eine deutsche TTS-Stimme müssen auf dem Handy installiert sein.
+- Wake-Word „ok pixel“: Das Mikrofon bleibt an, solange der Bildschirm an ist (oder zusätzlich bei „Listen while the screen is off“).
 
 ## Technik
 

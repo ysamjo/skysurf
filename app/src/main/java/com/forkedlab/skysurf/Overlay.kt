@@ -72,12 +72,13 @@ class Overlay(
         }
         val h = navBar().coerceIn(px(24), px(48))
         wm.addView(dot, place(px(44), h, true).apply { gravity = Gravity.BOTTOM or Gravity.START; x = (s.resources.displayMetrics.widthPixels * .36f).toInt() - px(22); y = 0 })
-        say("Tap the dot to talk", Mood.OFF)
+        say("Tippe auf den Punkt zum Sprechen", Mood.OFF)
     }
 
     fun remove() { for (v in listOf(canvas, strip, answer, dot)) runCatching { wm.removeView(v) } }
 
     fun visible(on: Boolean) { ui.post { val v = if (on) View.VISIBLE else View.GONE; strip.visibility = v; dot.visibility = v } }
+    fun mood(m: Mood) { ui.post { dot.mood = m; dot.invalidate() } }
     fun say(t: String, mood: Mood? = null) { ui.post {
         words.text = t; mood?.let { dot.mood = it; dot.invalidate() }
         keepClear(); wake()

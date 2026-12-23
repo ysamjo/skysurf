@@ -20,6 +20,9 @@ import com.forkedlab.skysurf.core.Heard
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Language for speech recognition and speech output. */
+private const val LANG = "de-DE"
+
 /** The phone's own microphone and speech recognizer. Everything here runs on the main thread. */
 class Listener(
     private val ctx: Context, private val ears: Ears, private val onText: (String) -> Unit,
@@ -67,7 +70,7 @@ class Listener(
 
     fun start() {
         if (on) return
-        if (!mic.start()) { onTrouble("Can't open the microphone"); return }
+        if (!mic.start()) { onTrouble("Mikrofon lässt sich nicht öffnen"); return }
         on = true; failures = 0; ears.reset(); listen(); ui.post(tick)
     }
     fun stop() { on = false; session++; ui.removeCallbacks(tick); mic.stop(); rec?.destroy(); rec = null; ears.reset(); open = false; leaving = false }
@@ -134,13 +137,13 @@ class Listener(
                 val now = SystemClock.uptimeMillis()
                 if (!fatal && !leaving && textAt == began && now - voiceAt < 4000 && tries < 3) { hearAgain(); return }
                 when (e) {
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { stop(); onTrouble("Allow the microphone in the app first") }
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { stop(); onTrouble("Erlaube zuerst das Mikrofon in der App") }
                     SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                         if (onPhone) { onPhone = false; rec?.destroy(); rec = null; restart(50) }
-                        else { stop(); onTrouble("English speech isn't installed") }
+                        else { stop(); onTrouble("Deutsche Spracherkennung ist nicht installiert") }
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> restart(20)
                     else ->
-                        if (++failures > 8) { stop(); onTrouble("Speech recognizer error $e") }
+                        if (++failures > 8) { stop(); onTrouble("Spracherkennung Fehler $e") }
                         else { rec?.destroy(); rec = null; restart(150L * failures) }
                 }
             }
@@ -155,10 +158,10 @@ class Listener(
         val sound = mic.open().also { sound = it }
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANG)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // Very short words are easily thrown away as noise, so tell the recognizer to expect them.
-            .putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("unlock the phone", "flashlight", "screenshot", "read the message", "reply", "louder", "quieter", "up", "down", "left", "right", "stop", "yes", "no", "send it", "game mode", "game over"))
+            .putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("ok pixel", "okay pixel", "entsperren", "taschenlampe", "screenshot", "nachricht vorlesen", "antworten", "lauter", "leiser", "hoch", "runter", "links", "rechts", "stopp", "ja", "nein", "senden", "spielmodus", "spiel vorbei"))
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, sound)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
             .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
@@ -184,7 +187,7 @@ class Mouth(ctx: Context, private val onTalking: (Boolean) -> Unit) {
     init {
         tts = TextToSpeech(ctx) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts.language = Locale.US
+                tts.language = Locale.GERMANY
                 tts.setSpeechRate(1.12f)
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}

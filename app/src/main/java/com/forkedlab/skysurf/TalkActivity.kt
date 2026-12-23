@@ -16,7 +16,7 @@ class TalkActivity : Activity() {
         setShowWhenLocked(true); setTurnScreenOn(true)
         val talk = !intent.getBooleanExtra("unlock", false)
         val k = getSystemService(KeyguardManager::class.java)
-        if (!k.isKeyguardLocked) { if (talk) AgentService.me?.togglePill(); finish(); return }
+        if (!k.isKeyguardLocked) { if (talk) AgentService.me?.startTalking(); finish(); return }
         k.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() { if (talk) AgentService.me?.startTalking(); finish() }
             override fun onDismissCancelled() = finish()

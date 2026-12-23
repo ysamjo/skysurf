@@ -53,6 +53,11 @@ class Config(ctx: Context) {
         get() = p.getBoolean("always", false)
         set(v) = p.edit().putBoolean("always", v).apply()
 
+    /** Wait for the wake word "ok pixel" instead of taking every word as a command. */
+    var wake: Boolean
+        get() = p.getBoolean("wake", true)
+        set(v) = p.edit().putBoolean("wake", v).apply()
+
     val hasKey get() = apiKey.isNotBlank()
     var apiKey: String
         get() = runCatching {

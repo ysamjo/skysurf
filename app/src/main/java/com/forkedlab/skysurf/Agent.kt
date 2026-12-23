@@ -54,7 +54,7 @@ class Agent(
         if (!running) return
         running = false
         turn.incrementAndGet(); brain.cancel(); answers.offer(false)
-        watch.finish(why); overlay.clear(); overlay.say("Stopped", Overlay.Mood.LISTENING)
+        watch.finish(why); overlay.clear(); overlay.say("Gestoppt", Overlay.Mood.LISTENING)
     }
 
     /** An answer that was asked for while the person was probably finished, but not surely. Nothing is done with it until they are. */
@@ -119,7 +119,7 @@ class Agent(
 
     private fun bare(sc: Screen) = sc.els.count { (it.clickable || it.editable) && it.text.isNotEmpty() } < if (config.frugal) 5 else 3
     private fun opening(words: String, changed: Boolean, used: List<Note>, shown: Screen) =
-        "TODAY ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.US).format(Date())}\n" +
+        "TODAY ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.GERMANY).format(Date())}\n" +
         (if (changed) "CHANGE OF MIND, the person now says: $words" else "SAID: $words") +
             (if (changed) emptyList() else Commands.head(words).map { "${it.what} ${it.arg}".trim() } + listOfNotNull(openedNow()?.let(::line))).let { h -> if (h.isEmpty()) "" else "\nALREADY DONE by the phone itself: ${h.joinToString()}. Do only the rest, and name everything in DONE." } +
             used.joinToString("") { "\nNOTE ${it.forPrompt()}" } +
@@ -163,7 +163,7 @@ class Agent(
         }
     }
 
-    private fun sorry() = "That didn't work"
+    private fun sorry() = "Das hat nicht geklappt"
     private var lastSaid = ""
     /** The last thing that worked: what was asked and how it was done. */
     private var lastDone: Pair<String, String>? = null
@@ -171,17 +171,17 @@ class Agent(
     private fun byPhone(act: Act.Phone, words: String, lastWordAt: Long): Boolean {
         overlay.say(words, Overlay.Mood.WORKING)
         when (act.what) {
-            "REPEAT" -> { tell(lastSaid.ifEmpty { "I haven't said anything yet" }); return true }
+            "REPEAT" -> { tell(lastSaid.ifEmpty { "Ich habe noch nichts gesagt" }); return true }
             "REMEMBER" -> {
                 val l = lastDone
                 if (act.arg.isNotEmpty()) memory.teach(act.arg) else if (l != null) memory.learn(l.first, l.second)
-                tell(if (act.arg.isNotEmpty() || l != null) "I'll remember that" else "There is nothing to remember yet"); return true
+                tell(if (act.arg.isNotEmpty() || l != null) "Ich merke mir das" else "Es gibt noch nichts zu merken"); return true
             }
             "MAILBOX" -> {
                 open("gmail")
                 val m = phone.mails(); if (m.isEmpty()) { overlay.say("Gmail", Overlay.Mood.LISTENING); return true }
                 val from = m.map { it.from }.distinct()
-                tell("${m.size} new, from " + from.take(3).joinToString(", ") + if (from.size > 3) " and others" else ""); return true
+                tell("${m.size} neue, von " + from.take(3).joinToString(", ") + if (from.size > 3) " und weitere" else ""); return true
             }
         }
         val r = phone.run(act)
@@ -199,16 +199,16 @@ class Agent(
         work.execute {
             watch.start("reply", SystemClock.uptimeMillis(), "phone", false)
             try {
-                if (confirm("To ${m.from}: $text. Send it?") { if (mine != turn.get()) throw Halt() }) {
+                if (confirm("An ${m.from}: $text. Senden?") { if (mine != turn.get()) throw Halt() }) {
                     if (m.answer != null) {
                         val ok = Inbox.answer(s, m, text); watch.action(); watch.finish(if (ok) "ok" else "failed")
-                        tell(if (ok) "Sent" else sorry())
+                        tell(if (ok) "Gesendet" else sorry())
                     } else {
                         // This app can't be answered from the notification. Open the chat and leave the typing to Gemini.
                         watch.finish("to Gemini"); runCatching { m.open?.send() }; running = false
-                        task("type this message here and send it: $text", SystemClock.uptimeMillis())
+                        task("tippe diese Nachricht hier ein und sende sie: $text", SystemClock.uptimeMillis())
                     }
-                } else { watch.finish("no"); tell("Okay, not sent") }
+                } else { watch.finish("no"); tell("Okay, nicht gesendet") }
             } catch (_: Halt) {} finally { if (mine == turn.get()) running = false }
         }
     }
@@ -249,7 +249,7 @@ class Agent(
                 lines.forEach(round::perform)
                 if (BuildConfig.TESTS) Log.i("Skysurf", "script\n${round.log}")
                 val ok = !round.log.contains("FAILED")
-                watch.finish(if (ok) "ok" else "failed"); overlay.say(if (ok) round.finished ?: "Done" else sorry(), Overlay.Mood.LISTENING)
+                watch.finish(if (ok) "ok" else "failed"); overlay.say(if (ok) round.finished ?: "Fertig" else sorry(), Overlay.Mood.LISTENING)
             } catch (_: Halt) {} finally { if (mine == turn.get()) running = false }
         }
     }
@@ -314,7 +314,7 @@ class Agent(
                 if (reply.text.isNotBlank()) push("assistant", null, reply.text.trim())
                 watch.count("tokensIn", reply.input); watch.count("tokensCached", reply.cached); watch.count("tokensWritten", reply.written); watch.count("tokensOut", reply.output)
                 check()
-                if (reply.stop == "refusal") { result = "refused"; goodbye = "Sorry, I can't help with that one."; break }
+                if (reply.stop == "refusal") { result = "refused"; goodbye = "Tut mir leid, dabei kann ich nicht helfen."; break }
                 if (old) lines.firstOrNull { Protocol.parse(it) != null }?.let(round::perform)
                 if (BuildConfig.TESTS) Log.i("Skysurf", "step $step (${shown.els.size} things, picture ${img != null}): ${reply.text.trim().replace("\n", " // ")} => ${round.log.toString().lines().filter { it.startsWith("FAILED") }}")
                 check()
@@ -327,7 +327,7 @@ class Agent(
                 round.finished?.let { result = "ok"; goodbye = it }
                 if (round.finished != null) break
                 if (round.log.isEmpty()) {
-                    if (++blanks >= 2) { result = "no action"; goodbye = "Sorry, I got stuck."; break }
+                    if (++blanks >= 2) { result = "no action"; goodbye = "Entschuldigung, ich komme nicht weiter."; break }
                     note = "None of those lines was an action. Reply with action lines only."
                 } else { blanks = 0; note = "DONE SO FAR\n${round.log}" }
                 if (round.last > 0) eyes.settle(round.last)
@@ -340,14 +340,14 @@ class Agent(
                 // Worth a note only if it had to be found out, and if it can be done again from any screen.
                 if ((steps >= 3 || trouble) && (way.startsWith("OPEN") || way.startsWith("URL")) && !changed && Notes.keys(words).size >= 2) { memory.learn(words, way); if (BuildConfig.TESTS) Log.i("Skysurf", "learned: $way") }
             }
-            overlay.say(goodbye.ifEmpty { "Done" }, Overlay.Mood.LISTENING)
+            overlay.say(goodbye.ifEmpty { "Fertig" }, Overlay.Mood.LISTENING)
             speak(goodbye)
         } catch (_: Halt) {
         } catch (e: Exception) {
             if (e !is BrainError) Log.e("Skysurf", "run", e)
             if (mine == turn.get()) {
                 watch.finish("error: ${e.message}")
-                overlay.say((e as? BrainError)?.message ?: "Something went wrong", Overlay.Mood.OFF)
+                overlay.say((e as? BrainError)?.message ?: "Etwas ist schiefgelaufen", Overlay.Mood.OFF)
             }
         } finally { talkAt = SystemClock.uptimeMillis(); opened = null; keyboard(true) }
     }
@@ -692,21 +692,21 @@ class Agent(
     }
 
     private fun human(a: Act) = when (a) {
-        is Act.Tap -> (a.on as? On.Label)?.let { (if (it.pick) "Choosing " else "Tapping ") + it.text } ?: (a.on as? On.Under)?.let { "Choosing in ${it.heading}" } ?: "Tapping"
-        is Act.Type -> "Typing"
+        is Act.Tap -> (a.on as? On.Label)?.let { (if (it.pick) "Wähle " else "Tippe ") + it.text } ?: (a.on as? On.Under)?.let { "Wähle in ${it.heading}" } ?: "Tippen"
+        is Act.Type -> "Tippe"
         Act.Enter -> "Enter"
-        is Act.Scroll -> "Scrolling"
-        is Act.Swipe -> "Swiping ${a.dir.name.lowercase()}"
-        is Act.Draw -> "Drawing"
-        is Act.Open -> "Opening ${a.app}"
-        is Act.Url -> "Opening the page"
+        is Act.Scroll -> "Scrolle"
+        is Act.Swipe -> "Wische ${a.dir.name.lowercase()}"
+        is Act.Draw -> "Zeichne"
+        is Act.Open -> "Öffne ${a.app}"
+        is Act.Url -> "Öffne die Seite"
         is Act.Global -> a.what.lowercase().replaceFirstChar { it.uppercase() }
         is Act.Show -> a.text
         is Act.Say -> a.text
-        is Act.Done -> a.text.ifEmpty { "Done" }
+        is Act.Done -> a.text.ifEmpty { "Fertig" }
         is Act.Phone -> a.what.lowercase().replaceFirstChar { it.uppercase() } + " " + a.arg.take(30)
-        is Act.Find -> "Finding ${a.words}"
-        else -> "Looking"
+        is Act.Find -> "Suche ${a.words}"
+        else -> "Schaue"
     }
 
     private companion object {

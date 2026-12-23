@@ -14,6 +14,8 @@ sealed interface Heard {
     data class Dictated(val text: String) : Heard
     /** Start learning the four game words in the speaker's voice. */
     data object Teach : Heard
+    /** The wake word "ok pixel" was heard. */
+    data object Wake : Heard
     /** A full sentence for Gemini. */
     data class Task(val words: String) : Heard
 }
@@ -27,6 +29,16 @@ class Ears(private val sentencePause: Long = 550, private val quickPause: Long =
     var waitingForAnswer = false
     /** The next sentence is the text of a message. */
     var dictating = false
+    /** When on, a command starts with "ok pixel". After it, commands work for a few seconds without it. */
+    var wakeWord = false
+    private var awake = false
+    private var awakeAt = 0L
+    /** Called when the awake time is over and the listener waits for the wake word again. */
+    var onSleep: () -> Unit = {}
+
+    val wakeAwake: Boolean get() = awake
+    fun wakeUp(now: Long) { awake = true; awakeAt = now }
+    fun wakeReset() { awake = false; quiet() }
     var knowsApp: (String) -> Boolean = { false }
     private var maybe = ""
     private var early: Act? = null
@@ -67,6 +79,9 @@ class Ears(private val sentencePause: Long = 550, private val quickPause: Long =
     var busy: () -> Boolean = { false }
 
     fun reset() { words = emptyList(); used = 0; withdrawn = false }
+    /** Everything from the last sentence is dropped. */
+    private fun quiet() { reset(); held = ""; maybe = ""; early = null; said = ""; task = ""; taskAt = 0; skip = false }
+    private fun keepAwake() = gameMode || dictating || waitingForAnswer || busy()
     /** The start of a sentence that broke off ("I want to see something about..."). It waits here for the rest. */
     private var held = ""
     val tail: String get() = (if (held.isEmpty()) words.drop(used) else listOf(held) + words.drop(used)).joinToString(" ")
@@ -76,7 +91,20 @@ class Ears(private val sentencePause: Long = 550, private val quickPause: Long =
      * New text for the phrase being spoken, drafts included. The recognizer starts over with an empty text after every pause,
      * and [phraseOver] marks the last version of a phrase.
      */
-    fun hear(text: String, now: Long, phraseOver: Boolean = false): List<Heard> {
+    fun hear(raw: String, now: Long, phraseOver: Boolean = false): List<Heard> {
+        var text = raw
+        if (wakeWord) {
+            val rest = wakeRest(text)
+            if (rest != null) {
+                val first = !awake
+                awake = true; awakeAt = now
+                if (rest.isEmpty()) { quiet(); return if (first) listOf(Heard.Wake) else emptyList() }
+                text = rest
+            } else if (!keepAwake() && (!awake || now - awakeAt > AWAKE)) {
+                if (awake) { awake = false; onSleep() }
+                quiet(); return emptyList()
+            } else { awake = true; awakeAt = now }
+        }
         val w = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         // A draft is sometimes taken back: for a moment in the middle of a sentence, or for good. The words were still said, so keep
         // them. If nothing better comes, [poll] uses them when the speaker is quiet.
@@ -110,6 +138,10 @@ class Ears(private val sentencePause: Long = 550, private val quickPause: Long =
      * so a gap between two words on the screen doesn't mean that the speaker has finished.
      */
     fun poll(now: Long, silentFor: Long = now - changedAt): List<Heard> {
+        if (wakeWord) {
+            if (!awake) { if (tail.isNotEmpty()) quiet(); return emptyList() }
+            if (!keepAwake() && now - awakeAt > AWAKE) { awake = false; quiet(); onSleep(); return emptyList() }
+        }
         if (now - silentFor > taskAt) spokeSince = true
         if (skip && silentFor > SKIP) skip = false
         val t = tail
@@ -187,18 +219,18 @@ class Ears(private val sentencePause: Long = 550, private val quickPause: Long =
     private fun unfinished(t: String) = Screen.norm(t).substringAfterLast(' ') in OPEN_ENDS
 
     private fun known(t: String): Heard? {
-        val n = Screen.norm(t).removePrefix("ok ").removePrefix("okay ").removeSuffix(" please")
+        val n = Screen.norm(t).removePrefix("ok ").removePrefix("okay ").removeSuffix(" please").removeSuffix(" bitte")
         if (n in STOP || n in QUIT && busy()) return Heard.Stop
         if (n in TEACH) return Heard.Teach
         if (n in GAME_ON) { gameMode = true; return Heard.GameMode(true) }
         val act = when (n) {
-            "back", "go back" -> Act.Global("BACK")
-            "home", "go home", "home screen" -> Act.Global("HOME")
-            "recent apps", "show recent apps" -> Act.Global("RECENTS")
-            "scroll down", "down", "keep scrolling", "more" -> Act.Scroll(Dir.DOWN)
-            "scroll up", "up" -> Act.Scroll(Dir.UP)
-            "left", "swipe left", "next page" -> Act.Swipe(Dir.LEFT)
-            "right", "swipe right", "previous page" -> Act.Swipe(Dir.RIGHT)
+            "back", "go back", "zurück", "geh zurück" -> Act.Global("BACK")
+            "home", "go home", "home screen", "startbildschirm", "nach hause" -> Act.Global("HOME")
+            "recent apps", "show recent apps", "letzte apps", "kürzlich verwendete apps" -> Act.Global("RECENTS")
+            "scroll down", "down", "keep scrolling", "more", "runter", "nach unten", "nach unten scrollen", "scroll runter" -> Act.Scroll(Dir.DOWN)
+            "scroll up", "up", "hoch", "nach oben", "nach oben scrollen", "scroll hoch" -> Act.Scroll(Dir.UP)
+            "left", "swipe left", "next page", "links", "wisch links", "wische links", "nächste seite" -> Act.Swipe(Dir.LEFT)
+            "right", "swipe right", "previous page", "rechts", "wisch rechts", "wische rechts", "vorherige seite" -> Act.Swipe(Dir.RIGHT)
             else -> null
         }
         if (act != null) return Heard.Quick(act, t)
@@ -208,36 +240,54 @@ class Ears(private val sentencePause: Long = 550, private val quickPause: Long =
     }
 
     private fun move(w: String): Dir? = when (Screen.norm(w)) {
-        "left", "lift" -> Dir.LEFT
-        "right", "write", "rite" -> Dir.RIGHT
-        "up", "app", "jump" -> Dir.UP
-        "down", "town", "duck", "roll", "slide" -> Dir.DOWN
+        "left", "lift", "links", "linke" -> Dir.LEFT
+        "right", "write", "rite", "rechts", "rechte" -> Dir.RIGHT
+        "up", "app", "jump", "hoch", "rauf", "oben" -> Dir.UP
+        "down", "town", "duck", "roll", "slide", "runter", "ruter", "unten" -> Dir.DOWN
         else -> null
     }
 
     private fun answer(t: String): Boolean? = when (t) {
-        "yes", "yeah", "yep", "yes please", "go", "go ahead", "send", "send it", "do it", "sure", "ok", "okay" -> true
-        "no", "nope", "don t", "cancel", "no thanks" -> false
+        "yes", "yeah", "yep", "yes please", "go", "go ahead", "send", "send it", "do it", "sure", "ok", "okay",
+        "ja", "ja bitte", "jep", "jup", "gerne", "klar", "sicher", "genau", "mach das", "los", "senden", "schick es", "abschicken" -> true
+        "no", "nope", "don t", "cancel", "no thanks", "nein", "nein danke", "nee", "nö", "lass es", "abbrechen", "doch nicht" -> false
         else -> null
     }
 
+    /** Splits "ok pixel" from the command. Returns the rest, or null if the wake word is not there. */
+    private fun wakeRest(text: String): String? {
+        val w = Screen.norm(text).split(' ').filter { it.isNotEmpty() }
+        if (w.isEmpty()) return null
+        val n = when {
+            w[0] in WAKE_ONE -> 1
+            w.size >= 2 && w[0] in WAKE_FIRST && w[1] in WAKE_SECOND -> 2
+            else -> return null
+        }
+        return w.drop(n).joinToString(" ")
+    }
+
     private companion object {
-        val REST = setOf("it", "that", "please", "thanks", "now", "ahead", "send", "stop", "yes", "no")
+        val REST = setOf("it", "that", "please", "thanks", "now", "ahead", "send", "stop", "yes", "no", "bitte", "danke", "jetzt", "das", "es", "ja", "nein", "senden", "abschicken", "ok", "okay")
         const val NOISY = 1500L; const val LATE = 2500L; const val SKIP = 900L
         const val DICTATION = 1100L; const val UNFINISHED = 1500L
-        val OPEN_ENDS = "and or but the a an to of in on at for with from my your then so because that is are um uh like maybe saying called about into if i it s".split(' ').toSet() - setOf("it", "s", "that", "on", "in", "is", "are")
-        val LEFTOVERS = setOf("like", "please", "now", "today", "again", "for me", "thanks", "phone")
+        /** How long commands still work after the wake word. */
+        const val AWAKE = 7000L
+        val WAKE_FIRST = setOf("ok", "okay", "oke", "okey")
+        val WAKE_SECOND = setOf("pixel", "pixels", "pixl", "pixal", "pix", "pixxel")
+        val WAKE_ONE = setOf("okpixel", "okaypixel", "okepixel", "okeypixel")
+        val OPEN_ENDS = "and or but the a an to of in on at for with from my your then so because that is are um uh like maybe saying called about into if i it s und oder aber der die das ein eine einen dem den mit für von mein meine dein deine dann weil dass nach zur zum über bitte mal".split(' ').toSet() - setOf("it", "s", "that", "on", "in", "is", "are")
+        val LEFTOVERS = setOf("like", "please", "now", "today", "again", "for me", "thanks", "phone", "bitte", "jetzt", "danke", "heute", "nochmal", "mal", "doch", "für mich")
         const val THINKING = 5000L
         /** Nobody ends a sentence with these. */
-        val HARD_ENDS = "and or but the a an to of at for with from my your because um uh about into if i".split(" ").toSet()
+        val HARD_ENDS = "and or but the a an to of at for with from my your because um uh about into if i und oder aber der die das ein eine einen dem den zu zur zum nach auf mit von für mein meine dein deine dann weil dass wie über am im beim bitte".split(" ").toSet()
         /** Nobody starts a new request with these. */
-        val GOES_ON = "in at for from with about near by of to on this next during around under without".split(" ").toSet()
-        val STOP = setOf("stop", "stop it", "stop stop")
-        val QUIT = setOf("cancel", "cancel it", "cancel that", "never mind", "nevermind", "forget it")
+        val GOES_ON = "in at for from with about near by of to on this next during around under without im am an auf bei mit von für zu zur zum nach über unter ohne durch gegen neben zwischen während wegen".split(" ").toSet()
+        val STOP = setOf("stop", "stop it", "stop stop", "stopp", "stoppe", "halt", "ende")
+        val QUIT = setOf("cancel", "cancel it", "cancel that", "never mind", "nevermind", "forget it", "abbrechen", "brich ab", "vergiss es", "lass es", "lass das", "doch nicht")
         /** The quick ear and the text are never further apart than this. */
         const val TWIN = 1200L
-        val TEACH = setOf("learn my voice", "learn my words", "teach game words")
-        val GAME_ON = setOf("game mode", "start game mode", "game mode on")
-        val GAME_OFF = setOf("game over", "exit", "exit game mode", "game mode off", "stop game mode", "leave game mode", "done")
+        val TEACH = setOf("learn my voice", "learn my words", "teach game words", "lerne meine stimme", "meine stimme lernen", "lerne meine wörter", "sprachbefehl lernen")
+        val GAME_ON = setOf("game mode", "start game mode", "game mode on", "spielmodus", "spielmodus an", "spielmodus starten", "starte spielmodus", "spiel modus")
+        val GAME_OFF = setOf("game over", "exit", "exit game mode", "game mode off", "stop game mode", "leave game mode", "done", "spielmodus aus", "spielmodus beenden", "beende spielmodus", "spielmodus stopp", "spiel vorbei", "ende spielmodus", "fertig")
     }
 }

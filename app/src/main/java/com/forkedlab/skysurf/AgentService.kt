@@ -39,6 +39,7 @@ class AgentService : AccessibilityService() {
 
     private var appsChanged: BroadcastReceiver? = null
     private var screenChanged: BroadcastReceiver? = null
+    private var byScreen = false
 
     override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); if (::overlay.isInitialized) overlay.turned() }
 
@@ -52,7 +53,7 @@ class AgentService : AccessibilityService() {
         })
         hands = Hands(this, overlay, watch)
         words = Words({ d -> val at = SystemClock.uptimeMillis() - Words.HANG * 10; ui.postAtFrontOfQueue {
-            if (d == "stop") { if (agent.running) { overlay.say("Stopped", Overlay.Mood.LISTENING); heard(Heard.Stop, at) } }
+            if (d == "stop") { if (agent.running) { overlay.say("Gestoppt", Overlay.Mood.LISTENING); heard(Heard.Stop, at) } }
             else if (ears.gameMode && ears.ownMove(Dir.valueOf(d.uppercase()), at)) heard(Heard.Quick(Act.Swipe(Dir.valueOf(d.uppercase())), d), at)
         } }, ::taught)
         Words.ALL.forEach { d -> examples(d).forEach { f -> runCatching { words.learn(d, f.readShorts()) } } }
@@ -62,6 +63,8 @@ class AgentService : AccessibilityService() {
         phone = Phone(this, overlay); memory = Memory(this)
         agent = Agent(this, config, eyes, hands, overlay, phone, memory, watch, { mouth.say(it) }, { ears.waitingForAnswer = it })
         ears.busy = { agent.running }; ears.knowsApp = agent::knows
+        ears.wakeWord = config.wake
+        ears.onSleep = { overlay.mood(Overlay.Mood.OFF) }
         ownWords()
         overlay.show()
         Thread { agent.learnApps() }.start()
@@ -73,11 +76,15 @@ class AgentService : AccessibilityService() {
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 // Coming back on can be faster than this message.
                 if (!getSystemService(android.os.PowerManager::class.java).isInteractive) overlay.visible(false)
-                if (listener.on) { if (config.always) { agent.stop("screen off"); quietAgain(); if (!awake.isHeld) awake.acquire(12 * 3600_000L) } else togglePill() }
-            } else { overlay.visible(true); if (awake.isHeld) awake.release() }
+                if (listener.on) { if (config.always) { agent.stop("screen off"); quietAgain(); if (!awake.isHeld) awake.acquire(12 * 3600_000L) } else { byScreen = true; togglePill() } }
+            } else {
+                overlay.visible(true); if (awake.isHeld) awake.release()
+                if (byScreen) { byScreen = false; startWake() }
+            }
         } }.also { screenChanged = it },
             IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON) })
         me = this
+        ui.post { if (config.wake) startWake() }
     }
 
     /** The game words learned by voice are used as soon as there are enough examples of each. */
@@ -86,7 +93,7 @@ class AgentService : AccessibilityService() {
     /** Not waiting for the text of a message any more. */
     private fun quietAgain() { ears.dictating = false; answering = null; ui.removeCallbacks(giveUp) }
     private val giveUp = Runnable { dropReply() }
-    private fun dropReply() { if (ears.dictating) { quietAgain(); overlay.say("Okay, another time", Overlay.Mood.LISTENING) } }
+    private fun dropReply() { if (ears.dictating) { quietAgain(); overlay.say("Okay, ein anderes Mal", Overlay.Mood.LISTENING) } }
 
     /** "Reply": the next sentence is the message, word for word. */
     private fun reply(text: String, words: String, at: Long) {
@@ -94,23 +101,48 @@ class AgentService : AccessibilityService() {
         val m = phone.newest() ?: return agent.task(words, at)
         if (text.isNotEmpty()) return agent.reply(m, text)
         agent.stop("new command"); answering = m; ears.dictating = true
-        val q = "What should I say to ${m.from}?"
+        val q = "Was soll ich ${m.from} sagen?"
         overlay.say(q, Overlay.Mood.LISTENING); if (config.speak) mouth.say(q)
         ui.removeCallbacks(giveUp); ui.postDelayed(giveUp, 25_000)
     }
 
+    private fun micOk() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** Wait for the wake word in the background, without listening to commands yet. */
+    private fun startWake() {
+        if (!config.wake || listener.on || !micOk()) return
+        Brain(config).warmUp(); ears.wakeWord = true; listener.start()
+        overlay.say("Sag \"ok pixel\"", Overlay.Mood.OFF)
+    }
+
+    /** The wake word setting changed in the app. */
+    fun wakeChanged() {
+        ears.wakeWord = config.wake
+        if (config.wake) {
+            if (listener.on) { ears.wakeReset(); overlay.say("Sag \"ok pixel\"", Overlay.Mood.OFF) } else startWake()
+        } else if (listener.on) {
+            listener.stop(); agent.stop("wake off"); mouth.stop(); ears.gameMode = false; words.teaching = null; lessons.clear(); quietAgain(); ears.wakeReset(); if (awake.isHeld) awake.release()
+            overlay.say("Tippe auf den Punkt zum Sprechen", Overlay.Mood.OFF)
+        }
+    }
+
     /** From the side button or the quick settings. */
-    fun startTalking() { if (!listener.on) togglePill() }
+    fun startTalking() {
+        if (!listener.on) { togglePill(); return }
+        if (config.wake) { ears.wakeUp(SystemClock.uptimeMillis()); overlay.say("Ich höre", Overlay.Mood.LISTENING) }
+    }
 
     fun togglePill() {
         if (listener.on) {
-            listener.stop(); agent.stop("pill"); mouth.stop(); ears.gameMode = false; words.teaching = null; lessons.clear(); quietAgain(); if (awake.isHeld) awake.release()
-            overlay.say("Tap the dot to talk", Overlay.Mood.OFF)
-        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            overlay.say("Allow the microphone in the app first", Overlay.Mood.OFF)
+            if (config.wake && !ears.wakeAwake) { ears.wakeUp(SystemClock.uptimeMillis()); overlay.say("Ich höre", Overlay.Mood.LISTENING); return }
+            listener.stop(); agent.stop("pill"); mouth.stop(); ears.gameMode = false; words.teaching = null; lessons.clear(); quietAgain(); ears.wakeReset(); if (awake.isHeld) awake.release()
+            overlay.say("Tippe auf den Punkt zum Sprechen", Overlay.Mood.OFF)
+        } else if (!micOk()) {
+            overlay.say("Erlaube zuerst das Mikrofon in der App", Overlay.Mood.OFF)
         } else {
-            Brain(config).warmUp(); listener.start()
-            overlay.say("Listening", Overlay.Mood.LISTENING)
+            Brain(config).warmUp(); ears.wakeWord = config.wake; listener.start()
+            if (config.wake) ears.wakeUp(SystemClock.uptimeMillis())
+            overlay.say("Ich höre", Overlay.Mood.LISTENING)
         }
     }
 
@@ -129,9 +161,12 @@ class AgentService : AccessibilityService() {
     }
     private fun nextLesson() {
         val d = lessons.firstOrNull(); words.teaching = d
-        if (d != null) { overlay.say("Say: $d   (${lessons.size} left)", Overlay.Mood.LISTENING); return }
+        if (d != null) {
+            val word = when (d) { "left" -> "links"; "right" -> "rechts"; "up" -> "hoch"; "down" -> "runter"; else -> "stopp" }
+            overlay.say("Sag: $word   (${lessons.size} übrig)", Overlay.Mood.LISTENING); return
+        }
         ownWords(); ears.reset()
-        overlay.say("Learned your voice. Say: game mode", Overlay.Mood.LISTENING)
+        overlay.say("Stimme gelernt. Sag: Spielmodus", Overlay.Mood.LISTENING)
     }
     private fun taught(d: String, sound: ShortArray) {
         words.teaching = null
@@ -145,17 +180,19 @@ class AgentService : AccessibilityService() {
 
     /** A locked phone does only what anybody holding it could do anyway. */
     private val harmless = setOf("UNLOCK", "FLASHLIGHT", "VOLUME", "MUTE", "UNMUTE", "VIBRATE", "PLAY", "PAUSE", "NEXTTRACK", "PREVTRACK", "TIME", "DATE", "BATTERY")
-    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked.also { if (it) overlay.say("Unlock the phone first", Overlay.Mood.OFF) }
+    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked.also { if (it) overlay.say("Entsperre zuerst das Handy", Overlay.Mood.OFF) }
 
     /** Test builds only: write down what was understood, but do nothing. */
     var dry = false
     private fun heard(h: Heard, lastWordAt: Long) {
         if (BuildConfig.TESTS && h !is Heard.Maybe) { android.util.Log.i("SkysurfHeard", "${SystemClock.uptimeMillis()} last word $lastWordAt: $h"); if (dry) return }
-        if ((h is Heard.Maybe || h is Heard.Early) && (lessons.isNotEmpty() || getSystemService(KeyguardManager::class.java).isKeyguardLocked)) return
-        if (h != Heard.Stop && !(h is Heard.Quick && h.act is Act.Phone && h.act.what in harmless) && locked()) return
         // "stop" is one of the words to learn. Only the dot ends the lesson early.
         if (lessons.isNotEmpty()) return
+        if (h is Heard.Wake) { overlay.say("Ich höre", Overlay.Mood.LISTENING); return }
+        if ((h is Heard.Maybe || h is Heard.Early) && getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        if (h != Heard.Stop && !(h is Heard.Quick && h.act is Act.Phone && h.act.what in harmless) && locked()) return
         when (h) {
+            is Heard.Wake -> {}
             Heard.Teach -> teach()
             is Heard.Maybe -> agent.prepare(h.words)
             is Heard.Early -> agent.early(h.act)
@@ -163,7 +200,7 @@ class AgentService : AccessibilityService() {
             is Heard.Quick -> if (h.act is Act.Phone && h.act.what == "REPLY") reply(h.act.arg, h.words, lastWordAt) else agent.quick(h.act, h.words, lastWordAt)
             is Heard.GameMode -> {
                 agent.stop("game mode")
-                overlay.say(if (h.on) "Game mode: left, right, up, down" else "Game mode off", Overlay.Mood.LISTENING)
+                overlay.say(if (h.on) "Spielmodus: links, rechts, hoch, runter" else "Spielmodus aus", Overlay.Mood.LISTENING)
             }
             Heard.Stop -> { dropReply(); agent.stop("stop"); mouth.stop() }
             is Heard.Answer -> agent.answer(h.yes)

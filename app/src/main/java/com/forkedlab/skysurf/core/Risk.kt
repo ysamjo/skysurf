@@ -6,9 +6,9 @@ package com.forkedlab.skysurf.core
  */
 object Risk {
     enum class Kind(val question: String) {
-        SEND("Send it?"), PAY("This one costs money. Go ahead?"), DELETE("This deletes something. Go ahead?"),
-        CALL("Make the call?"), SHARE("This gives access to something. Go ahead?"),
-        SENSITIVE("Type into a password/OTP/payment field?")
+        SEND("Senden?"), PAY("Das kostet Geld. Weitermachen?"), DELETE("Das löscht etwas. Weitermachen?"),
+        CALL("Anruf starten?"), SHARE("Das gibt Zugriff auf etwas. Weitermachen?"),
+        SENSITIVE("In ein Passwort-, Code- oder Zahlungsfeld tippen?")
     }
 
     private val words = listOf(
@@ -45,6 +45,6 @@ object Risk {
     /** "Send it" said by the person is already the yes for a send button. Money and deleting always get asked again. */
     fun alreadyApproved(kind: Kind, lastWords: String): Boolean {
         val t = Screen.norm(lastWords)
-        return kind == Kind.SEND && Regex("^(ok |okay |yes |now )*(send|reply|post)( it| this| that| now| the message)*( please)?$").matches(t)
+        return kind == Kind.SEND && Regex("^(?:ok |okay |yes |now |ja |bitte )*(?:send|reply|post|sende|schick)(?: it| this| that| now| the message| es| das| die nachricht)*(?: please| bitte)?$").matches(t)
     }
 }
