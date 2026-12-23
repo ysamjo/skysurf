@@ -92,6 +92,17 @@ class MainActivity : Activity() {
         toggle("Free-tier mode: fewer requests, shorter tasks", config.frugal) { config.frugal = it }
         toggle("Read-only mode: no typing, Enter or risky buttons", config.readOnly) { config.readOnly = it }
         toggle("Talk back", config.speak) { config.speak = it }
+        add(Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, VOICES)
+            setSelection(Config.VOICES.indexOf(config.voice).coerceAtLeast(0))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) {
+                    if (config.voice != Config.VOICES[i]) { config.voice = Config.VOICES[i]; AgentService.me?.voiceChanged() }
+                }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+        })
+        add(label("Voice: tiny-voca-de is a small German voice that runs on the phone. The voice files come with the app. If the voice cannot start on a phone, Skysurf uses the Android voice.", 14f, GREY))
         toggle("Show the stopwatch", config.showClock) { config.showClock = it }
         toggle("Old way: one screenshot, one action", config.oldWay) { config.oldWay = it }
 
@@ -128,5 +139,8 @@ class MainActivity : Activity() {
         text = t; textSize = 16f; setTextColor(Color.WHITE); isChecked = v; minHeight = px(48); setOnCheckedChangeListener { _, c -> set(c) }
     })
 
-    private companion object { const val BG = 0xFF0B0F14.toInt(); const val CARD = 0xFF151C25.toInt(); const val GREY = 0xFF94A3B8.toInt() }
+    private companion object {
+        const val BG = 0xFF0B0F14.toInt(); const val CARD = 0xFF151C25.toInt(); const val GREY = 0xFF94A3B8.toInt()
+        val VOICES = arrayOf("Voice: Android system (German)", "Voice: tiny-voca-de female (offline)", "Voice: tiny-voca-de male (offline)")
+    }
 }

@@ -90,8 +90,17 @@ Einrichtung auf dem Handy:
 - Neue Benachrichtigungen werden vorgelesen; Antworten erst nach „ja“ gesendet.
 - Game Mode: vier Richtungen aus der eigenen Stimme lernen.
 - Erfolgreiche Abläufe können als Notiz gespeichert und wiederverwendet werden.
-- Befehlssprache ist Deutsch. Deutsche Spracherkennung und eine deutsche TTS-Stimme müssen auf dem Handy installiert sein.
+- Befehlssprache ist Deutsch. Für die Spracherkennung muss eine deutsche Erkennung auf dem Handy installiert sein.
+- Sprachausgabe: Standard ist die eingebaute deutsche Offline-Stimme tiny-voca-de (weiblich oder männlich wählbar). Alternativ spricht die Android-Stimme (TalkBack/TTS).
 - Wake-Word „ok pixel“: Das Mikrofon bleibt an, solange der Bildschirm an ist (oder zusätzlich bei „Listen while the screen is off“).
+
+## Eingebaute Stimme tiny-voca-de
+
+Die App enthält die kleine deutsche Stimme [tiny-voca-de](https://github.com/marselnenaj/tiny-voca-de) (Apache-2.0, zwei Stimmen, ca. 20 MB) und die dafür nötigen Daten von [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0). Die Sprachsynthese läuft über [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, Version 1.13.8, weil 2.x kein eSpeak NG mehr enthält). Alles läuft auf dem Handy, ohne Netz.
+
+- Die Stimme wird beim ersten Start einmal aus den App-Dateien kopiert.
+- Die App wird dadurch etwa 50 MB größer und enthält nur `arm64-v8a`-Bibliotheken. Auf anderen Geräten oder wenn das Modell nicht startet, fällt Skysurf automatisch auf die Android-Stimme zurück.
+- Auswahl in den Einstellungen unter **How it works**: Android-Stimme, tiny-voca-de weiblich (`DE-F`) oder männlich (`DE-M`).
 
 ## Technik
 
@@ -99,7 +108,7 @@ Einrichtung auf dem Handy:
 |---|---|
 | `Config.kt` | Verschlüsselter API-Key, Modellwahl, Einstellungen |
 | `Brain.kt` | Gemini-Streaming, Nachrichtenformat, Token-Zählung |
-| `Voice.kt`, `Mic.kt` | Mikrofon, Spracherkennung, Antwort |
+| `Voice.kt`, `TinyVoice.kt`, `Mic.kt` | Mikrofon, Spracherkennung, Antwort (Android-Stimme und tiny-voca-de) |
 | `core/Ears.kt`, `core/Commands.kt` | Satzende und lokale Kurzbefehle |
 | `Eyes.kt`, `core/Screen.kt` | Bildschirm als nummerierte Liste |
 | `Prompts.kt` | Prompt und Aktionsprotokoll |

@@ -178,34 +178,74 @@ class Listener(
     private companion object { const val DRAFT = "android.speech.extra.UNSTABLE_TEXT"; const val DEAF = 1500L; const val GAP = 120L }
 }
 
-class Mouth(ctx: Context, private val onTalking: (Boolean) -> Unit) {
+/** Speech output: the built-in tiny-voca-de voice, or the phone's own text-to-speech. */
+class Mouth(private val ctx: Context, private val onTalking: (Boolean) -> Unit) {
+    private val voice = Config(ctx).voice
+    @Volatile private var busy = false
+    @Volatile private var onSystem = !voice.startsWith("tiny")
+    private var systemVoice: SystemVoice? = null
+    private val tiny: TinyVoice? = if (onSystem) null else TinyVoice(ctx, if (voice == "tinym") 1 else 0, ::notify) { pending -> fallback(pending) }
+    val talking get() = busy
+
+    private fun system(): SystemVoice = systemVoice ?: SystemVoice(ctx, ::notify).also { systemVoice = it }
+    private fun notify(t: Boolean) { busy = t; onTalking(t) }
+
+    /** The model cannot run here: the waiting sentences go to the phone's own voice. */
+    private fun fallback(pending: List<String>) {
+        onSystem = true
+        if (pending.isEmpty()) { if (busy) notify(false); return }
+        val s = system()
+        pending.forEach(s::say)
+    }
+
+    fun say(t: String) { if (onSystem) system().say(t) else tiny?.say(t) }
+    fun stop() { if (onSystem) system().stop() else tiny?.stop() }
+    fun close() { tiny?.close(); systemVoice?.close() }
+}
+
+/** The built-in Android text-to-speech voice, in German. */
+private class SystemVoice(ctx: Context, private val notify: (Boolean) -> Unit) {
     private val queued = AtomicInteger()
+    private val ui = Handler(Looper.getMainLooper())
     @Volatile private var ready = false
+    @Volatile private var failed = false
+    private val waiting = ArrayList<String>()
     private lateinit var tts: TextToSpeech
-    val talking get() = queued.get() > 0
 
     init {
         tts = TextToSpeech(ctx) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts.language = Locale.GERMANY
-                tts.setSpeechRate(1.12f)
-                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) = ended()
-                    @Deprecated("Deprecated in Java") override fun onError(id: String?) = ended()
-                    override fun onStop(id: String?, interrupted: Boolean) = ended()
-                })
-                ready = true
+            ui.post {
+                if (status == TextToSpeech.SUCCESS) {
+                    tts.language = Locale.GERMANY
+                    tts.setSpeechRate(1.12f)
+                    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(id: String?) {}
+                        override fun onDone(id: String?) = ended()
+                        @Deprecated("Deprecated in Java") override fun onError(id: String?) = ended()
+                        override fun onStop(id: String?, interrupted: Boolean) = ended()
+                    })
+                    ready = true
+                    waiting.toList().forEach(::speakNow)
+                    waiting.clear()
+                } else {
+                    failed = true
+                    waiting.clear()
+                    queued.set(0); notify(false)
+                }
             }
         }
     }
 
-    private fun ended() { if (queued.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) onTalking(false) }
     fun say(t: String) {
-        if (!ready || t.isBlank()) return
-        queued.incrementAndGet(); onTalking(true)
+        if (t.isBlank()) return
+        if (Looper.myLooper() != Looper.getMainLooper()) { ui.post { say(t) }; return }
+        queued.incrementAndGet(); notify(true)
+        if (ready) speakNow(t) else if (failed) ended() else waiting.add(t)
+    }
+    private fun speakNow(t: String) {
         if (tts.speak(t, TextToSpeech.QUEUE_ADD, null, "n${SystemClock.uptimeMillis()}") != TextToSpeech.SUCCESS) ended()
     }
-    fun stop() { if (ready) tts.stop(); queued.set(0); onTalking(false) }
-    fun close() = tts.shutdown()
+    private fun ended() { if (queued.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) notify(false) }
+    fun stop() { if (ready) tts.stop(); if (queued.getAndSet(0) > 0) notify(false) }
+    fun close() { if (::tts.isInitialized) tts.shutdown() }
 }

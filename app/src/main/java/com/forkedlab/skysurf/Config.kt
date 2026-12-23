@@ -53,6 +53,11 @@ class Config(ctx: Context) {
         get() = p.getBoolean("always", false)
         set(v) = p.edit().putBoolean("always", v).apply()
 
+    /** Speech output: "system" for the Android voice, "tinyf"/"tinym" for the built-in tiny-voca-de voice. */
+    var voice: String
+        get() = p.getString("voice", "tinyf")!!.takeIf { it in VOICES } ?: "tinyf"
+        set(v) = p.edit().putString("voice", v).apply()
+
     /** Wait for the wake word "ok pixel" instead of taking every word as a command. */
     var wake: Boolean
         get() = p.getBoolean("wake", true)
@@ -85,5 +90,6 @@ class Config(ctx: Context) {
     companion object {
         /** Free-tier friendly models first; Flash has a much smaller daily allowance. */
         val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")
+        val VOICES = listOf("system", "tinyf", "tinym")
     }
 }

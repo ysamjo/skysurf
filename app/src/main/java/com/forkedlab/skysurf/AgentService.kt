@@ -126,6 +126,12 @@ class AgentService : AccessibilityService() {
         }
     }
 
+    /** The output voice changed in the app. */
+    fun voiceChanged() {
+        mouth.stop(); mouth.close()
+        mouth = Mouth(this) { talking -> listener.mute(talking) }
+    }
+
     /** From the side button or the quick settings. */
     fun startTalking() {
         if (!listener.on) { togglePill(); return }

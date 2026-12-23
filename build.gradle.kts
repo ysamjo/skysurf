@@ -5,4 +5,4 @@ buildscript {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21")
     }
 }
-allprojects { repositories { google(); mavenCentral() } }
+allprojects { repositories { google(); mavenCentral(); maven { url = uri("https://jitpack.io") } } }
