@@ -75,6 +75,23 @@ adb install app/build/outputs/apk/demo/app-demo.apk
 
 `demo` ist der Build mit Test-Hook. `debug` ist langsamer, `release` braucht einen eigenen Signing-Key.
 
+### Vom Mac aufs Handy
+
+Auf dem Mac brauchst du:
+
+1. JDK 17 oder neuer (z. B. Android Studio oder `brew install --cask temurin@17`).
+2. Das Android SDK (z. B. über Android Studio unter `~/Library/Android/sdk`).
+3. `adb` (z. B. `brew install --cask android-platform-tools`).
+4. USB-Debugging auf dem Handy.
+
+Dann im Projektordner:
+
+```
+./deploy-mac.sh
+```
+
+Das Skript prüft Java, SDK und Handy, baut `app-demo.apk` und installiert sie per USB. Wenn Android Studio das SDK woanders installiert hat, setze vorher `export ANDROID_HOME=<Pfad zum SDK>`.
+
 Einrichtung auf dem Handy:
 
 1. Mikrofon erlauben.
